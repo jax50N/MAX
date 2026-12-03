@@ -1,7 +1,11 @@
 name: Build APK
 on:
   push:
+    paths-ignore:
+      - 'chat.html'
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -15,7 +19,8 @@ jobs:
         with:
           gradle-version: 8.7
       - run: gradle assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
+      - uses: softprops/action-gh-release@v2
         with:
-          name: bubble-ai-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          tag_name: latest
+          name: Bubble AI (latest)
+          files: app/build/outputs/apk/debug/app-debug.apk
