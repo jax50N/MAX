@@ -45,10 +45,16 @@ $('f').onsubmit=async e=>{
  const out=add('…','a');
  try{
   const m=get('gmodel','gemini-flash-latest');
-  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',
-   headers:{'content-type':'application/json','x-goog-api-key':k},
-   body:JSON.stringify({contents:history})});
-  const j=await r.json();
+  let r,j;
+  for(let i=0;i<3;i++){
+   r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',
+    headers:{'content-type':'application/json','x-goog-api-key':k},
+    body:JSON.stringify({contents:history})});
+   j=await r.json();
+   if(r.ok||![429,500,503].includes(r.status)||i==2)break;
+   out.textContent='Busy, retrying…';
+   await new Promise(s=>setTimeout(s,2500*(i+1)));
+  }
   if(!r.ok)throw new Error(j.error?.message||r.status);
   const a=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')||'(no reply)';
   out.textContent=a;history.push({role:'model',parts:[{text:a}]});

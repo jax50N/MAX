@@ -103,17 +103,22 @@ class BubbleService : Service() {
         val dm = resources.displayMetrics
         val loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this)).build()
+        val remote = "https://jax50n.github.io/The-personal-AI/chat.html"
+        val local = "https://appassets.androidplatform.net/assets/chat.html"
         val web = WebView(this).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
             webViewClient = object : WebViewClient() {
                 override fun shouldInterceptRequest(view: WebView, r: WebResourceRequest) =
                     loader.shouldInterceptRequest(r.url)
+                override fun onReceivedError(view: WebView, r: WebResourceRequest, e: WebResourceError) {
+                    if (r.isForMainFrame && r.url.toString() == remote) view.loadUrl(local)
+                }
             }
             addJavascriptInterface(object {
                 @JavascriptInterface fun close() { Handler(Looper.getMainLooper()).post { hidePanel() } }
             }, "Android")
-            loadUrl("https://appassets.androidplatform.net/assets/chat.html")
+            loadUrl(remote)
         }
         val frame = FrameLayout(this).apply {
             background = GradientDrawable().apply { setColor(0xFF1A222D.toInt()); cornerRadius = dp(18).toFloat() }
