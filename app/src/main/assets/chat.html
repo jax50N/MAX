@@ -43,6 +43,8 @@ $('key').value=get('gkey','');
 $('model').value=get('gmodel','gemini-flash-latest');
 $('persona').value=get('gpersona',DEF_PERSONA);
 
+const mood=m=>{try{window.Android&&Android.mood&&Android.mood(m)}catch{}};
+let calm;const settle=ms=>{clearTimeout(calm);calm=setTimeout(()=>mood('smile'),ms)};
 let history=[];
 try{history=JSON.parse(get('ghist','[]'))}catch{history=[]}
 function trim(){history=history.slice(-40);while(history.length&&history[0].role!=='user')history.shift()}
@@ -51,17 +53,18 @@ function add(t,c){const d=document.createElement('div');d.className='m '+c;d.tex
 function status(t){$('st').textContent=t||''}
 trim();history.forEach(h=>add(h.parts[0].text,h.role==='user'?'u':'a'));
 if(!history.length)add('Good day, sir. How may I be of service?','a');
+mood('wink');settle(1600);
 
 $('x').onclick=()=>window.Android&&Android.close();
 $('gear').onclick=()=>$('set').classList.toggle('show');
-$('clr').onclick=()=>{history=[];save();$('log').innerHTML='';add('A fresh page, sir. How may I help?','a')};
+$('clr').onclick=()=>{history=[];save();$('log').innerHTML='';add('A fresh page, sir. How may I help?','a');mood('wink');settle(1600)};
 $('save').onclick=()=>{put('gkey',$('key').value.trim());put('gmodel',$('model').value.trim());
  put('gpersona',$('persona').value.trim()||DEF_PERSONA);$('set').classList.remove('show')};
 
 // ---- voice ----
-function onVoiceState(on){$('mic').classList.toggle('on',on);status(on?'Listening…':'')}
-function onVoiceResult(t){onVoiceState(false);if(t){$('q').value=t;$('f').requestSubmit()}}
-function onVoiceError(m){onVoiceState(false);status(m||'Voice failed');setTimeout(status,3000)}
+function onVoiceState(on){$('mic').classList.toggle('on',on);status(on?'Listening…':'');if(on){clearTimeout(calm);mood('wow')}}
+function onVoiceResult(t){onVoiceState(false);mood('smile');if(t){$('q').value=t;$('f').requestSubmit()}}
+function onVoiceError(m){onVoiceState(false);mood('sad');settle(2500);status(m||'Voice failed');setTimeout(status,3000)}
 $('mic').onclick=()=>{
  if(window.Android&&Android.listen){Android.listen();return}
  const R=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -78,9 +81,9 @@ $('f').onsubmit=async e=>{
  e.preventDefault();
  const t=$('q').value.trim();if(!t)return;
  const k=get('gkey','');
- if(!k){$('set').classList.add('show');add('Add your Gemini API key in settings first.','a');return}
+ if(!k){$('set').classList.add('show');add('Add your Gemini API key in settings first.','a');mood('worry');settle(3000);return}
  $('q').value='';add(t,'u');history.push({role:'user',parts:[{text:t}]});trim();
- const out=add('…','a');
+ const out=add('…','a');clearTimeout(calm);mood('think');
  try{
   const m=get('gmodel','gemini-flash-latest');
   const body=JSON.stringify({systemInstruction:{parts:[{text:get('gpersona',DEF_PERSONA)}]},contents:history});
@@ -90,12 +93,13 @@ $('f').onsubmit=async e=>{
     headers:{'content-type':'application/json','x-goog-api-key':k},body});
    j=await r.json();
    if(r.ok||![429,500,503].includes(r.status)||i==2)break;
-   out.textContent='Rather busy, one moment…';
+   out.textContent='Rather busy, one moment…';mood('worry');
    await new Promise(s=>setTimeout(s,2500*(i+1)));
   }
   if(!r.ok)throw new Error(j.error?.message||r.status);
   const a=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')||'(no reply)';
   out.textContent=a;history.push({role:'model',parts:[{text:a}]});save();
- }catch(err){out.textContent='Error: '+err.message;history.pop()}
+  mood(/thank|love|cheers|brilliant|awesome/i.test(t)?'love':'grin');settle(3500);
+ }catch(err){out.textContent='Error: '+err.message;history.pop();mood('sad');settle(4000)}
 };
 </script></body></html>

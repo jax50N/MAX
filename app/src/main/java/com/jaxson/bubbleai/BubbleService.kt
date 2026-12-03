@@ -2,7 +2,6 @@ package com.jaxson.bubbleai
 
 import android.Manifest
 import android.animation.ObjectAnimator
-import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.Intent
@@ -22,7 +21,6 @@ import android.speech.SpeechRecognizer
 import android.view.*
 import android.view.WindowManager.LayoutParams as LP
 import android.view.animation.AccelerateDecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
@@ -35,6 +33,21 @@ class BubbleService : Service() {
     private var panel: View? = null
     private var webView: WebView? = null
     private var recognizer: SpeechRecognizer? = null
+    private var face: FaceView? = null
+    private val ui = Handler(Looper.getMainLooper())
+    private val sleepR = Runnable { if (panel == null) face?.mood = "sleep" }
+
+    private fun resetSleep() { ui.removeCallbacks(sleepR); ui.postDelayed(sleepR, 45000) }
+
+    private fun setMood(m: String) {
+        val f = face ?: return
+        f.mood = m
+        f.animate().cancel()
+        f.animate().scaleX(1.2f).scaleY(1.2f).setDuration(110).withEndAction {
+            f.animate().scaleX(1f).scaleY(1f).setDuration(110).start()
+        }.start()
+        resetSleep()
+    }
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -51,6 +64,7 @@ class BubbleService : Service() {
     }
 
     override fun onDestroy() {
+        ui.removeCallbacksAndMessages(null)
         hidePanel()
         bubble?.let { wm.removeView(it) }
         super.onDestroy()
@@ -86,23 +100,14 @@ class BubbleService : Service() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showBubble() {
-        val v = View(this)
-        v.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFF7AD7C2.toInt(), 0xFF3B7EA1.toInt(), 0xFF7A6FD8.toInt())
-        ).apply { shape = GradientDrawable.OVAL }
-
-        // animated orb: gentle breathing + slow spin of the gradient
-        ObjectAnimator.ofPropertyValuesHolder(
-            v, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.1f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.1f)
-        ).apply {
-            duration = 1600; repeatCount = ObjectAnimator.INFINITE; repeatMode = ObjectAnimator.REVERSE
+        val v = FaceView(this)
+        face = v
+        // gentle floating bob
+        ObjectAnimator.ofFloat(v, "translationY", 0f, -dp(3).toFloat()).apply {
+            duration = 1500; repeatCount = ObjectAnimator.INFINITE; repeatMode = ObjectAnimator.REVERSE
             interpolator = AccelerateDecelerateInterpolator(); start()
         }
-        ObjectAnimator.ofFloat(v, "rotation", 0f, 360f).apply {
-            duration = 8000; repeatCount = ObjectAnimator.INFINITE
-            interpolator = LinearInterpolator(); start()
-        }
+        resetSleep()
 
         val lp = LP(dp(56), dp(56), LP.TYPE_APPLICATION_OVERLAY, LP.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
@@ -112,7 +117,10 @@ class BubbleService : Service() {
         var dx = 0f; var dy = 0f; var sx = 0; var sy = 0; var moved = false
         v.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> { dx = e.rawX; dy = e.rawY; sx = lp.x; sy = lp.y; moved = false }
+                MotionEvent.ACTION_DOWN -> {
+                    dx = e.rawX; dy = e.rawY; sx = lp.x; sy = lp.y; moved = false
+                    if (v.mood == "sleep") setMood("wow") else resetSleep()
+                }
                 MotionEvent.ACTION_MOVE -> {
                     val mx = e.rawX - dx; val my = e.rawY - dy
                     if (Math.abs(mx) + Math.abs(my) > dp(6)) moved = true
@@ -133,6 +141,7 @@ class BubbleService : Service() {
         panel?.let { wm.removeView(it) }
         panel = null
         webView?.destroy(); webView = null
+        if (face != null && face?.mood != "smile") setMood("smile")
     }
 
     // ---- voice input (called from chat page via Android.listen()) ----
@@ -188,6 +197,7 @@ class BubbleService : Service() {
             addJavascriptInterface(object {
                 @JavascriptInterface fun close() { Handler(Looper.getMainLooper()).post { hidePanel() } }
                 @JavascriptInterface fun listen() { Handler(Looper.getMainLooper()).post { beginVoice() } }
+                @JavascriptInterface fun mood(m: String) { Handler(Looper.getMainLooper()).post { setMood(m) } }
             }, "Android")
             loadUrl(remote)
         }
