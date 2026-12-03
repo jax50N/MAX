@@ -20,7 +20,7 @@ button.s{background:var(--orb1);color:#062}
 </style></head><body>
 <header><strong>Ask me</strong><span><button id="gear">⚙</button><button id="x">✕</button></span></header>
 <div id="set">
-  <label>Anthropic API key<input id="key" type="password" placeholder="sk-ant-..."></label>
+  <label>Gemini API key<input id="key" type="password" placeholder="AIza..."></label>
   <label>Model<input id="model"></label>
   <button class="s" id="save" type="button">Save</button>
 </div>
@@ -30,27 +30,28 @@ button.s{background:var(--orb1);color:#062}
 const $=id=>document.getElementById(id);
 const get=(k,d)=>{try{return localStorage.getItem(k)||d}catch{return d}};
 const put=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
-$('key').value=get('key','');$('model').value=get('model','claude-sonnet-5-5');
+$('key').value=get('gkey','');$('model').value=get('gmodel','gemini-flash-latest');
 let history=[];
 $('x').onclick=()=>window.Android&&Android.close();
 $('gear').onclick=()=>$('set').classList.toggle('show');
-$('save').onclick=()=>{put('key',$('key').value.trim());put('model',$('model').value.trim());$('set').classList.remove('show')};
+$('save').onclick=()=>{put('gkey',$('key').value.trim());put('gmodel',$('model').value.trim());$('set').classList.remove('show')};
 function add(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('log').append(d);$('log').scrollTop=1e9;return d}
 $('f').onsubmit=async e=>{
  e.preventDefault();
  const t=$('q').value.trim();if(!t)return;
- const k=get('key','');
- if(!k){$('set').classList.add('show');add('Add your API key in settings first.','a');return}
- $('q').value='';add(t,'u');history.push({role:'user',content:t});
+ const k=get('gkey','');
+ if(!k){$('set').classList.add('show');add('Add your Gemini API key in settings first.','a');return}
+ $('q').value='';add(t,'u');history.push({role:'user',parts:[{text:t}]});
  const out=add('…','a');
  try{
-  const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',
-   headers:{'content-type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-   body:JSON.stringify({model:get('model','claude-sonnet-5-5'),max_tokens:1000,messages:history})});
+  const m=get('gmodel','gemini-flash-latest');
+  const r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',
+   headers:{'content-type':'application/json','x-goog-api-key':k},
+   body:JSON.stringify({contents:history})});
   const j=await r.json();
   if(!r.ok)throw new Error(j.error?.message||r.status);
-  const a=j.content.map(c=>c.text||'').join('');
-  out.textContent=a;history.push({role:'assistant',content:a});
+  const a=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')||'(no reply)';
+  out.textContent=a;history.push({role:'model',parts:[{text:a}]});
  }catch(err){out.textContent='Error: '+err.message;history.pop()}
 };
 </script></body></html>
