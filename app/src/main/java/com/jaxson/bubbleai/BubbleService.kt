@@ -1,27 +1,40 @@
 package com.jaxson.bubbleai
 
+import android.Manifest
+import android.animation.ObjectAnimator
+import android.animation.PropertyValuesHolder
 import android.annotation.SuppressLint
 import android.app.*
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.Icon
 import android.os.Build
+import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.speech.RecognitionListener
+import android.speech.RecognizerIntent
+import android.speech.SpeechRecognizer
 import android.view.*
 import android.view.WindowManager.LayoutParams as LP
+import android.view.animation.AccelerateDecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.webkit.*
 import android.widget.FrameLayout
 import androidx.webkit.WebViewAssetLoader
+import org.json.JSONObject
 
 class BubbleService : Service() {
     private lateinit var wm: WindowManager
     private var bubble: View? = null
     private var bubbleLp: LP? = null
     private var panel: View? = null
+    private var webView: WebView? = null
+    private var recognizer: SpeechRecognizer? = null
 
     override fun onBind(i: Intent?): IBinder? = null
 
@@ -59,16 +72,38 @@ class BubbleService : Service() {
             .setContentTitle("Bubble AI is on")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .addAction(action).build()
-        if (Build.VERSION.SDK_INT >= 34) startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
-        else startForeground(1, n)
+        if (Build.VERSION.SDK_INT >= 34) {
+            var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            try {
+                startForeground(1, n, type)
+            } catch (e: Exception) {
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            }
+        } else startForeground(1, n)
     }
 
     @SuppressLint("ClickableViewAccessibility")
     private fun showBubble() {
         val v = View(this)
         v.background = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF7AD7C2.toInt(), 0xFF3B7EA1.toInt())
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(0xFF7AD7C2.toInt(), 0xFF3B7EA1.toInt(), 0xFF7A6FD8.toInt())
         ).apply { shape = GradientDrawable.OVAL }
+
+        // animated orb: gentle breathing + slow spin of the gradient
+        ObjectAnimator.ofPropertyValuesHolder(
+            v, PropertyValuesHolder.ofFloat("scaleX", 1f, 1.1f), PropertyValuesHolder.ofFloat("scaleY", 1f, 1.1f)
+        ).apply {
+            duration = 1600; repeatCount = ObjectAnimator.INFINITE; repeatMode = ObjectAnimator.REVERSE
+            interpolator = AccelerateDecelerateInterpolator(); start()
+        }
+        ObjectAnimator.ofFloat(v, "rotation", 0f, 360f).apply {
+            duration = 8000; repeatCount = ObjectAnimator.INFINITE
+            interpolator = LinearInterpolator(); start()
+        }
+
         val lp = LP(dp(56), dp(56), LP.TYPE_APPLICATION_OVERLAY, LP.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             x = resources.displayMetrics.widthPixels - dp(72)
@@ -94,8 +129,43 @@ class BubbleService : Service() {
     private fun togglePanel() { if (panel == null) showPanel() else hidePanel() }
 
     private fun hidePanel() {
+        recognizer?.destroy(); recognizer = null
         panel?.let { wm.removeView(it) }
         panel = null
+        webView?.destroy(); webView = null
+    }
+
+    // ---- voice input (called from chat page via Android.listen()) ----
+    private fun js(code: String) { webView?.evaluateJavascript(code, null) }
+
+    private fun beginVoice() {
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            js("onVoiceError('Mic not allowed. Open the Bubble AI app once and allow microphone.')"); return
+        }
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
+            js("onVoiceError('No speech service on this phone')"); return
+        }
+        recognizer?.destroy()
+        recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
+            setRecognitionListener(object : RecognitionListener {
+                override fun onReadyForSpeech(p: Bundle?) { js("onVoiceState(true)") }
+                override fun onBeginningOfSpeech() {}
+                override fun onRmsChanged(v: Float) {}
+                override fun onBufferReceived(b: ByteArray?) {}
+                override fun onEndOfSpeech() { js("onVoiceState(false)") }
+                override fun onError(e: Int) { js("onVoiceError('Did not catch that')") }
+                override fun onResults(b: Bundle?) {
+                    val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
+                    js("onVoiceResult(" + JSONObject.quote(t) + ")")
+                }
+                override fun onPartialResults(b: Bundle?) {}
+                override fun onEvent(t: Int, b: Bundle?) {}
+            })
+            startListening(
+                Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                    .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            )
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled", "AddJavascriptInterface")
@@ -117,9 +187,11 @@ class BubbleService : Service() {
             }
             addJavascriptInterface(object {
                 @JavascriptInterface fun close() { Handler(Looper.getMainLooper()).post { hidePanel() } }
+                @JavascriptInterface fun listen() { Handler(Looper.getMainLooper()).post { beginVoice() } }
             }, "Android")
             loadUrl(remote)
         }
+        webView = web
         val frame = FrameLayout(this).apply {
             background = GradientDrawable().apply { setColor(0xFF1A222D.toInt()); cornerRadius = dp(18).toFloat() }
             clipToOutline = true
