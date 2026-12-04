@@ -63,6 +63,8 @@ class BubbleService : Service() {
     private var homeX = 0
     private var homeY = 0
     private var maxH = 0
+    private val actions by lazy { Actions(this) }
+    private val leaving = setOf("open_app", "open_url", "web_search", "dial", "compose_sms", "navigate", "open_settings")
 
     private val sleepR = Runnable {
         if (!expanded && !busy && bubbleView?.ringMode == 0) face.setMood("sleep")
@@ -348,6 +350,10 @@ class BubbleService : Service() {
         @JavascriptInterface fun listen() { ui.post { beginVoice() } }
         @JavascriptInterface fun mood(m: String) { ui.post { setMood(m) } }
         @JavascriptInterface fun work(on: Boolean, dock: Boolean) { ui.post { onWork(on, dock) } }
+        @JavascriptInterface fun run(name: String, args: String): String {
+            if (name in leaving) ui.post { collapseOrb() }   // get the card out of the way of the app we open
+            return actions.run(name, args)
+        }
     }
 
     // ---------- voice input ----------

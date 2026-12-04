@@ -12,6 +12,7 @@ header strong{letter-spacing:.08em;font-size:.8rem;color:var(--mute);text-transf
 header button{background:none;border:0;color:var(--mute);font-size:1.15rem;padding:.2rem .45rem}
 #log{flex:1;overflow-y:auto;padding:.4rem .1rem;display:flex;flex-direction:column;gap:.5rem}
 .m{max-width:88%;padding:.5rem .8rem;border-radius:16px;white-space:pre-wrap;word-wrap:break-word}
+.act{align-self:center;font-size:.78rem;color:var(--acc);background:#10201c;border-radius:10px;padding:.15rem .6rem;max-width:92%;word-break:break-word}
 .u{align-self:flex-end;background:var(--me)}.a{align-self:flex-start;background:var(--ai)}
 #st{font-size:.8rem;color:var(--mute);min-height:1.3em;padding:0 .3rem}
 form{display:flex;gap:.4rem;padding-top:.3rem}
@@ -88,6 +89,42 @@ $('mic').onclick=()=>{
  r.start();
 };
 
+// ---- phone control tools ----
+const S=(d)=>({type:'string',description:d});
+const TOOLS=[{functionDeclarations:[
+ {name:'open_app',description:'Open an installed app by its name',parameters:{type:'object',properties:{name:S('App name, e.g. Spotify, Camera, WhatsApp')},required:['name']}},
+ {name:'set_alarm',description:'Set an alarm using a 24-hour clock',parameters:{type:'object',properties:{hour:{type:'integer'},minute:{type:'integer'},label:S('Optional label')},required:['hour','minute']}},
+ {name:'set_timer',description:'Start a countdown timer',parameters:{type:'object',properties:{seconds:{type:'integer'},label:S('Optional label')},required:['seconds']}},
+ {name:'flashlight',description:'Turn the flashlight on or off',parameters:{type:'object',properties:{on:{type:'boolean'}},required:['on']}},
+ {name:'set_volume',description:'Set media volume to a percentage, or step it up or down',parameters:{type:'object',properties:{level:{type:'integer',description:'0 to 100'},direction:{type:'string',enum:['up','down']}}}},
+ {name:'media_control',description:'Control music or video playback',parameters:{type:'object',properties:{action:{type:'string',enum:['play_pause','next','previous']}},required:['action']}},
+ {name:'open_url',description:'Open a web link in the browser',parameters:{type:'object',properties:{url:S('Full http or https URL')},required:['url']}},
+ {name:'web_search',description:'Search Google in the browser',parameters:{type:'object',properties:{query:S('Search text')},required:['query']}},
+ {name:'dial',description:'Open the phone dialer with a number. The user presses call.',parameters:{type:'object',properties:{number:S('Phone number')},required:['number']}},
+ {name:'compose_sms',description:'Draft a text message. The user presses send.',parameters:{type:'object',properties:{number:S('Phone number'),text:S('Message text')},required:['number','text']}},
+ {name:'navigate',description:'Start map navigation to a place',parameters:{type:'object',properties:{place:S('Place or address')},required:['place']}},
+ {name:'open_settings',description:'Open a settings page',parameters:{type:'object',properties:{page:{type:'string',enum:['wifi','bluetooth','display','sound','battery','location','airplane','apps','main']}},required:['page']}},
+ {name:'battery_status',description:'Read the battery percentage and charging state',parameters:{type:'object',properties:{}}}
+]}];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const canAct=()=>!!(window.Android&&Android.run);
+const sys=()=>get('gpersona',DEF_PERSONA)+(canAct()?"\n\nYou can control this Android phone with the provided tools. Use a tool only when the user clearly asks for a phone action. Never claim an action worked unless the tool result says so. Calls and texts are only prepared; the user confirms them. Current date and time: "+new Date().toString():"");
+async function gemini(convo,out){
+ const k=get('gkey',''),m=get('gmodel','gemini-flash-latest');
+ const body=JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:convo,tools:canAct()?TOOLS:undefined});
+ let r,j;
+ for(let i=0;i<3;i++){
+  r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',
+   headers:{'content-type':'application/json','x-goog-api-key':k},body});
+  j=await r.json();
+  if(r.ok||![429,500,503].includes(r.status)||i==2)break;
+  out.textContent='Rather busy, one moment…';mood('worry');
+  await sleep(2500*(i+1));
+ }
+ if(!r.ok)throw new Error(j.error?.message||r.status);
+ return j;
+}
+
 // ---- chat ----
 $('f').onsubmit=async e=>{
  e.preventDefault();
@@ -98,23 +135,33 @@ $('f').onsubmit=async e=>{
  const out=add('…','a');
  clearTimeout(calm);mood('think');
  work(true,get('gdock','1')==='1');
+ let used=false;
  try{
-  const m=get('gmodel','gemini-flash-latest');
-  const body=JSON.stringify({systemInstruction:{parts:[{text:get('gpersona',DEF_PERSONA)}]},contents:history});
-  let r,j;
-  for(let i=0;i<3;i++){
-   r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+m+':generateContent',{method:'POST',
-    headers:{'content-type':'application/json','x-goog-api-key':k},body});
-   j=await r.json();
-   if(r.ok||![429,500,503].includes(r.status)||i==2)break;
-   out.textContent='Rather busy, one moment…';mood('worry');
-   await new Promise(s=>setTimeout(s,2500*(i+1)));
+  const convo=history.slice();
+  let text='';
+  for(let step=0;step<5;step++){
+   const j=await gemini(convo,out);
+   const content=j.candidates?.[0]?.content;
+   const parts=content?.parts||[];
+   const calls=parts.filter(p=>p.functionCall);
+   if(!calls.length){text=parts.map(p=>p.text||'').join('');break}
+   convo.push(content);
+   const resp=[];
+   for(const c of calls){
+    const fc=c.functionCall;used=true;
+    const chip=document.createElement('div');chip.className='act';
+    chip.textContent='⚡ '+fc.name+' '+JSON.stringify(fc.args||{});
+    $('log').insertBefore(chip,out);
+    let res='Phone control only works inside the Bubble AI app.';
+    try{if(canAct())res=String(Android.run(fc.name,JSON.stringify(fc.args||{})))}catch(e){res='Failed: '+e.message}
+    resp.push({functionResponse:{name:fc.name,response:{result:res}}});
+   }
+   convo.push({role:'user',parts:resp});
   }
-  if(!r.ok)throw new Error(j.error?.message||r.status);
-  const a=(j.candidates?.[0]?.content?.parts||[]).map(p=>p.text||'').join('')||'(no reply)';
+  const a=text||'Done, sir.';
   out.textContent=a;history.push({role:'model',parts:[{text:a}]});save();
   work(false,false);
-  mood(/thank|love|cheers|brilliant|awesome/i.test(t)?'love':(a.length>500?'cool':'grin'));settle(3500);
+  mood(used?'cool':(/thank|love|cheers|brilliant|awesome/i.test(t)?'love':(a.length>500?'cool':'grin')));settle(3500);
  }catch(err){
   out.textContent='Error: '+err.message;history.pop();
   work(false,false);
