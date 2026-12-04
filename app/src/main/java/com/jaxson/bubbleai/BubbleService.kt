@@ -12,6 +12,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -23,9 +24,13 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import android.speech.SpeechRecognizer
+import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -41,6 +46,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.math.abs
 
 class BubbleService : Service() {
@@ -66,6 +72,20 @@ class BubbleService : Service() {
     private val actions by lazy { Actions(this) }
     private val leaving = setOf("open_app", "open_url", "web_search", "dial", "compose_sms", "navigate", "open_settings")
 
+    // hands-free
+    private val prefs by lazy { getSharedPreferences("bubble", MODE_PRIVATE) }
+    private val wake by lazy { WakeWord(this) { ui.post { onWake() } } }
+    private var capturing = false
+    private var captureDeadline = 0L
+    private var speaking = false
+    private var speakDeadline = 0L
+    private var hasMicType = false
+    private var lastMicTry = 0L
+    private var tts: TextToSpeech? = null
+    private val tick = object : Runnable {
+        override fun run() { wakeTick(); ui.postDelayed(this, 4000) }
+    }
+
     private val sleepR = Runnable {
         if (!expanded && !busy && bubbleView?.ringMode == 0) face.setMood("sleep")
     }
@@ -78,6 +98,7 @@ class BubbleService : Service() {
         startAsForeground()
         createExpanded()
         createBubble()
+        ui.postDelayed(tick, 2500)
     }
 
     override fun onStartCommand(i: Intent?, f: Int, s: Int): Int {
@@ -88,6 +109,8 @@ class BubbleService : Service() {
     override fun onDestroy() {
         ui.removeCallbacksAndMessages(null)
         morph?.cancel(); glide?.cancel()
+        wake.release()
+        tts?.shutdown(); tts = null
         recognizer?.destroy(); recognizer = null
         bubbleView?.let { wm.removeView(it) }
         orb?.let { wm.removeView(it) }
@@ -109,19 +132,24 @@ class BubbleService : Service() {
             Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel), "Stop", stop
         ).build()
         val n = Notification.Builder(this, ch)
-            .setContentTitle("Bubble AI is on")
+            .setContentTitle("Max is on")
             .setSmallIcon(android.R.drawable.ic_dialog_info)
             .addAction(action).build()
         if (Build.VERSION.SDK_INT >= 34) {
             var type = ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
-                type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            if (mic) type = type or ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
             try {
                 startForeground(1, n, type)
+                hasMicType = mic
             } catch (e: Exception) {
                 startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+                hasMicType = false
             }
-        } else startForeground(1, n)
+        } else {
+            startForeground(1, n)
+            hasMicType = true
+        }
     }
 
     // ---------- mood ----------
@@ -132,6 +160,13 @@ class BubbleService : Service() {
         bubbleView?.invalidate()
         orb?.invalidate()
         resetSleep()
+    }
+
+    private fun buzz() {
+        try {
+            val v = getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+            v.vibrate(VibrationEffect.createOneShot(45, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (e: Exception) { }
     }
 
     // ---------- size helpers ----------
@@ -291,6 +326,7 @@ class BubbleService : Service() {
         glide?.cancel()
         bv.ringMode = 0
         ui.removeCallbacks(sleepR)
+        tts?.stop(); speaking = false
 
         val ins = dp(8).toFloat()
         val size = dp(72).toFloat()
@@ -345,6 +381,58 @@ class BubbleService : Service() {
         }
     }
 
+    // ---------- hands-free: "Hey Max" ----------
+    private fun wakeOn(): Boolean = prefs.getBoolean("wake", true)
+
+    private fun wakeTick() {
+        val now = System.currentTimeMillis()
+        if (capturing && now > captureDeadline) capturing = false
+        if (speaking && now > speakDeadline) speaking = false
+        if (!wakeOn()) { wake.stop(); return }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) return
+        if (Build.VERSION.SDK_INT >= 34 && !hasMicType && now - lastMicTry > 60000) {
+            lastMicTry = now
+            startAsForeground()
+        }
+        if (capturing || speaking) { wake.stop(); return }
+        if (!wake.hasModel()) { wake.prepare(); return }
+        wake.start()
+    }
+
+    private fun onWake() {
+        if (capturing) return
+        wake.stop()
+        tts?.stop(); speaking = false
+        buzz()
+        setMood("wow")
+        bubbleView?.ringMode = 2
+        beginVoice()
+    }
+
+    private fun sayAloud(text: String) {
+        if (text.isBlank()) return
+        wake.stop()
+        speaking = true
+        speakDeadline = System.currentTimeMillis() + text.length * 90L + 6000L
+        if (tts == null) {
+            tts = TextToSpeech(this) { st ->
+                ui.post {
+                    if (st == TextToSpeech.SUCCESS) {
+                        tts?.setLanguage(Locale.UK)
+                        tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                            override fun onStart(id: String?) {}
+                            override fun onDone(id: String?) { ui.post { speaking = false } }
+                            override fun onError(id: String?) { ui.post { speaking = false } }
+                        })
+                        tts?.speak(text.take(1500), TextToSpeech.QUEUE_FLUSH, null, "max")
+                    } else speaking = false
+                }
+            }
+        } else {
+            tts?.speak(text.take(1500), TextToSpeech.QUEUE_FLUSH, null, "max")
+        }
+    }
+
     inner class Bridge {
         @JavascriptInterface fun close() { ui.post { collapseOrb() } }
         @JavascriptInterface fun listen() { ui.post { beginVoice() } }
@@ -354,10 +442,31 @@ class BubbleService : Service() {
             if (name in leaving) ui.post { collapseOrb() }   // get the card out of the way of the app we open
             return actions.run(name, args)
         }
+        @JavascriptInterface fun speak(text: String) { ui.post { sayAloud(text) } }
+        @JavascriptInterface fun version(): String =
+            try { packageManager.getPackageInfo(packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
+        @JavascriptInterface fun wakeEnabled(): Boolean = wakeOn()
+        @JavascriptInterface fun setWake(on: Boolean) {
+            prefs.edit().putBoolean("wake", on).apply()
+            ui.post { wakeTick() }
+        }
+        @JavascriptInterface fun wakeStatus(): String {
+            if (!wakeOn()) return "off"
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                return "needs microphone permission - open the Bubble AI app icon once"
+            if (capturing) return "listening to your command"
+            if (speaking) return "speaking"
+            return wake.status
+        }
     }
 
-    // ---------- voice input ----------
+    // ---------- voice command capture ----------
     private fun js(code: String) { webView?.evaluateJavascript(code, null) }
+
+    private fun endCapture() {
+        capturing = false
+        if (!busy) bubbleView?.ringMode = 0
+    }
 
     private fun beginVoice() {
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -366,6 +475,9 @@ class BubbleService : Service() {
         if (!SpeechRecognizer.isRecognitionAvailable(this)) {
             js("onVoiceError('No speech service on this phone')"); return
         }
+        wake.stop()
+        capturing = true
+        captureDeadline = System.currentTimeMillis() + 15000
         recognizer?.destroy()
         recognizer = SpeechRecognizer.createSpeechRecognizer(this).apply {
             setRecognitionListener(object : RecognitionListener {
@@ -374,8 +486,9 @@ class BubbleService : Service() {
                 override fun onRmsChanged(v: Float) {}
                 override fun onBufferReceived(b: ByteArray?) {}
                 override fun onEndOfSpeech() { js("onVoiceState(false)") }
-                override fun onError(e: Int) { js("onVoiceError('Did not catch that')") }
+                override fun onError(e: Int) { endCapture(); js("onVoiceError('Did not catch that')") }
                 override fun onResults(b: Bundle?) {
+                    endCapture()
                     val t = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull() ?: ""
                     js("onVoiceResult(" + JSONObject.quote(t) + ")")
                 }

@@ -83,7 +83,7 @@ class Actions(private val ctx: Context) {
         val cm = ctx.getSystemService(Context.CAMERA_SERVICE) as CameraManager
         val id = cm.cameraIdList.firstOrNull {
             cm.getCameraCharacteristics(it).get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-        } ?: return "This phone has no flashlight"
+        } ?: cm.cameraIdList.firstOrNull() ?: return "This phone has no flashlight"
         cm.setTorchMode(id, on)
         return if (on) "Flashlight on" else "Flashlight off"
     }

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Jeeves</title>
+<title>Max</title>
 <style>
 :root{--ink:#f2f2f2;--mute:#8d8d8d;--ai:#1b1b1b;--me:#2b6f8f;--acc:#7ad7c2}
 *{box-sizing:border-box}
@@ -27,14 +27,21 @@ button.s{background:var(--acc);color:#05261c;font-weight:600}
 #set.show{display:flex}
 #set label{font-size:.85rem;color:var(--mute);display:flex;flex-direction:column;gap:.25rem}
 #set label.row{flex-direction:row;align-items:center;gap:.5rem}
+.info{font-size:.8rem;color:var(--mute)}
+.row2{display:flex;gap:.5rem}.row2 button{flex:1;font-size:.85rem}
 </style></head><body>
-<header><strong>Jeeves</strong><span>
+<header><strong>Max</strong><span>
   <button id="clr" title="New chat">🗑</button><button id="gear" title="Settings">⚙</button><button id="x" title="Minimize">✕</button></span></header>
 <div id="set">
   <label>Gemini API key<input type="password" id="key" placeholder="AIza..."></label>
   <label>Model<input type="text" id="model"></label>
   <label>Personality<textarea id="persona" rows="4"></textarea></label>
   <label class="row"><input type="checkbox" id="dock"> Minimize to the corner while I work</label>
+  <label class="row"><input type="checkbox" id="wake"> "Hey Max" wake word (always listening, on this phone only)</label>
+  <div class="info" id="ws"></div>
+  <div class="info" id="ph"></div>
+  <div class="row2"><button class="s" id="t1" type="button">Test flashlight</button><button class="s" id="t2" type="button">Test open Camera</button></div>
+  <div class="info" id="tr"></div>
   <button class="s" id="save" type="button">Save</button>
 </div>
 <div id="log"></div>
@@ -45,9 +52,10 @@ const $=id=>document.getElementById(id);
 const get=(k,d)=>{try{return localStorage.getItem(k)||d}catch{return d}};
 const put=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
 if(!window.Android)document.body.style.background='#0b0b0b';
-const DEF_PERSONA="You are Jeeves, a dignified British butler. Speak in formal, impeccably polite British English with dry wit. Address the user as 'sir'. Be genuinely helpful and keep replies concise.";
+const DEF_PERSONA="You are Max, a dignified British butler and personal assistant. Speak in formal, impeccably polite British English with dry wit. Address the user as 'sir'. Be genuinely helpful and keep replies concise.";
 $('key').value=get('gkey','');
 $('model').value=get('gmodel','gemini-flash-latest');
+(()=>{const p=get('gpersona','');if(!p||/^You are Jeeves/.test(p))put('gpersona',DEF_PERSONA)})();
 $('persona').value=get('gpersona',DEF_PERSONA);
 $('dock').checked=get('gdock','1')==='1';
 
@@ -65,7 +73,7 @@ function save(){trim();put('ghist',JSON.stringify(history))}
 function add(t,c){const d=document.createElement('div');d.className='m '+c;d.textContent=t;$('log').append(d);$('log').scrollTop=1e9;return d}
 function status(t){$('st').textContent=t||''}
 trim();history.forEach(h=>add(h.parts[0].text,h.role==='user'?'u':'a'));
-if(!history.length)add('Good day, sir. How may I be of service?','a');
+if(!history.length)add('Good day, sir. Max at your service. Say "Hey Max" any time.','a');
 
 $('x').onclick=()=>window.Android&&Android.close();
 $('gear').onclick=()=>$('set').classList.toggle('show');
@@ -74,9 +82,24 @@ $('save').onclick=()=>{put('gkey',$('key').value.trim());put('gmodel',$('model')
  put('gpersona',$('persona').value.trim()||DEF_PERSONA);put('gdock',$('dock').checked?'1':'0');
  $('set').classList.remove('show')};
 
+// ---- status + self test ----
+let torch=false;
+function refreshStatus(){
+ const A=window.Android;
+ $('ph').textContent=canAct()?'Phone control: connected (app build '+(A.version?A.version():'?')+')':'Phone control: NOT connected. Install the latest APK.';
+ $('ws').textContent=(A&&A.wakeStatus)?'Wake word: '+A.wakeStatus():'Wake word: only inside the app';
+}
+setInterval(()=>{if($('set').classList.contains('show'))refreshStatus()},1200);
+if(window.Android&&Android.wakeEnabled)$('wake').checked=Android.wakeEnabled();
+$('wake').onchange=()=>{try{Android.setWake($('wake').checked)}catch{}};
+$('t1').onclick=()=>{torch=!torch;$('tr').textContent=canAct()?'flashlight → '+Android.run('flashlight',JSON.stringify({on:torch})):'Only works inside the app'};
+$('t2').onclick=()=>{$('tr').textContent=canAct()?'open_app → '+Android.run('open_app',JSON.stringify({name:'Camera'})):'Only works inside the app'};
+$('gear').addEventListener('click',refreshStatus);
+
 // ---- voice ----
+let voiceTurn=false;
 function onVoiceState(on){$('mic').classList.toggle('on',on);status(on?'Listening…':'');if(on){clearTimeout(calm);mood('wow')}}
-function onVoiceResult(t){onVoiceState(false);mood('smile');if(t){$('q').value=t;$('f').requestSubmit()}}
+function onVoiceResult(t){onVoiceState(false);mood('smile');if(t){voiceTurn=true;$('q').value=t;$('f').requestSubmit()}}
 function onVoiceError(m){onVoiceState(false);mood('sad');settle(2500);status(m||'Voice failed');setTimeout(status,3000)}
 $('mic').onclick=()=>{
  if(window.Android&&Android.listen){Android.listen();return}
@@ -108,7 +131,7 @@ const TOOLS=[{functionDeclarations:[
 ]}];
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const canAct=()=>!!(window.Android&&Android.run);
-const sys=()=>get('gpersona',DEF_PERSONA)+(canAct()?"\n\nYou can control this Android phone with the provided tools. Use a tool only when the user clearly asks for a phone action. Never claim an action worked unless the tool result says so. Calls and texts are only prepared; the user confirms them. Current date and time: "+new Date().toString():"");
+const sys=()=>get('gpersona',DEF_PERSONA)+(canAct()?"\n\nYou can control this Android phone with the provided tools. Use a tool only when the user clearly asks for a phone action. Never claim an action worked unless the tool result says so. Calls and texts are only prepared; the user confirms them. Current date and time: "+new Date().toString():"\n\nYou cannot control the phone in this session. If asked to do a phone action, say plainly that phone control is unavailable and the app needs updating. Never pretend an action was done.");
 async function gemini(convo,out){
  const k=get('gkey',''),m=get('gmodel','gemini-flash-latest');
  const body=JSON.stringify({systemInstruction:{parts:[{text:sys()}]},contents:convo,tools:canAct()?TOOLS:undefined});
@@ -154,16 +177,19 @@ $('f').onsubmit=async e=>{
     $('log').insertBefore(chip,out);
     let res='Phone control only works inside the Bubble AI app.';
     try{if(canAct())res=String(Android.run(fc.name,JSON.stringify(fc.args||{})))}catch(e){res='Failed: '+e.message}
+    chip.textContent+=' → '+res;
     resp.push({functionResponse:{name:fc.name,response:{result:res}}});
    }
    convo.push({role:'user',parts:resp});
   }
   const a=text||'Done, sir.';
   out.textContent=a;history.push({role:'model',parts:[{text:a}]});save();
+  if(voiceTurn&&window.Android&&Android.speak){try{Android.speak(a.replace(/[*_`#>]/g,'').replace(/https?:\/\/\S+/g,'link').slice(0,900))}catch{}}
+  voiceTurn=false;
   work(false,false);
   mood(used?'cool':(/thank|love|cheers|brilliant|awesome/i.test(t)?'love':(a.length>500?'cool':'grin')));settle(3500);
  }catch(err){
-  out.textContent='Error: '+err.message;history.pop();
+  out.textContent='Error: '+err.message;history.pop();voiceTurn=false;
   work(false,false);
   mood(/quota|429|rate/i.test(String(err.message))?'angry':'sad');settle(4000);
  }
