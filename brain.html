@@ -90,7 +90,7 @@ async function runTool(name, args) {
   if (!canAct()) return 'Phone control is not available. The Max app must be updated.';
   let res;
   try { res = String(A.run(name, JSON.stringify(args || {}))) } catch (e) { res = 'Failed: ' + e.message }
-  if (/^(ui_|open_app|close_app|whatsapp|navigate|open_settings)/.test(name)) await sleep(800);
+  if (/^(ui_|open_app|close_app|whatsapp|navigate|open_settings)/.test(name)) await sleep(450);
   return res;
 }
 
@@ -133,9 +133,90 @@ function clean(t) { return t.replace(/https?:\/\/\S+/g, 'the link').replace(/[*_
 function say(text, expect) { try { A.speak ? A.speak(clean(text), !!expect) : console.log('SAY', text) } catch {} }
 const work = on => { try { A.work && A.work(on, true) } catch {} };
 
+
+// ---------- instant commands: no AI, no network, runs in a blink ----------
+const NUMW = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, sixty: 60 };
+const NUM = '(\\d+|' + Object.keys(NUMW).join('|') + ')';
+const toNum = x => /^\d+$/.test(x) ? +x : (NUMW[x] || 0);
+function norm(raw) {
+  return raw.toLowerCase().replace(/[.,!?]/g, ' ')
+    .replace(/\b(hey|ok|okay)\s+max\b/g, ' ')
+    .replace(/\b(max|please|kindly|just|quickly|for me|could you|can you|would you|will you|i want you to|i need you to)\b/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+}
+function fast(raw) {
+  if (!canAct()) return false;
+  const t = norm(raw);
+  let m;
+  const act = (name, args) => { try { return String(A.run(name, JSON.stringify(args || {}))) } catch (e) { return 'Failed: ' + e.message } };
+  const bad = r => /^(Failed|Accessibility is off|Blocked|No |Could not|Invalid|Unknown)/.test(r);
+  const ok = (r, spoken) => {
+    if (bad(r)) { mood('sad'); say(r, false); setTimeout(() => mood('smile'), 2500) }
+    else { mood('cool'); setTimeout(() => mood('smile'), 1500); if (spoken) say(spoken, false) }
+    return true;
+  };
+  if (/^(stop|cancel|never ?mind|forget it|be quiet)$/.test(t)) { mood('smile'); return true }
+
+  // system buttons
+  if (/^(go )?home$|^(go to )?(the )?home screen$/.test(t)) return ok(act('ui_global', { action: 'home' }));
+  if (/^(go )?back$/.test(t)) return ok(act('ui_global', { action: 'back' }));
+  if (/^(show )?(the )?(recent apps|recents)$/.test(t)) return ok(act('ui_global', { action: 'recents' }));
+  if (/screen ?shot/.test(t) && t.split(' ').length <= 5) return ok(act('ui_global', { action: 'screenshot' }));
+  if (/^lock( the)?( phone| screen)?$/.test(t)) return ok(act('ui_global', { action: 'lock' }));
+  if (/^(open |show |pull down )?(the )?notifications?$/.test(t)) return ok(act('ui_global', { action: 'notifications' }));
+  if (/^(open |show )?(the )?quick settings$/.test(t)) return ok(act('ui_global', { action: 'quick_settings' }));
+
+  // flashlight
+  if (/\b(flash ?light|torch)\b/.test(t) && t.split(' ').length <= 6) {
+    const off = /\b(off|disable)\b/.test(t);
+    return ok(act('flashlight', { on: !off }));
+  }
+  // volume
+  if ((m = t.match(/\bvolume (?:to )?(\d+)/))) return ok(act('set_volume', { level: Math.min(100, +m[1]) }));
+  if (/^mute( the)?( volume| music| sound)?$/.test(t)) return ok(act('set_volume', { level: 0 }));
+  if (/\b(louder|volume up|turn it up|increase (the )?volume|raise (the )?volume|volume higher)\b/.test(t)) return ok(act('set_volume', { direction: 'up' }));
+  if (/\b(quieter|softer|volume down|turn it down|decrease (the )?volume|lower (the )?volume|volume lower)\b/.test(t)) return ok(act('set_volume', { direction: 'down' }));
+  // music keys
+  if (/^(pause|pause (the )?(music|song|video)|stop (the )?music|play|resume|play music|resume (the )?music|play pause)$/.test(t)) return ok(act('media_control', { action: 'play_pause' }));
+  if (/^(next|next song|next track|skip|skip (this )?(song|track))$/.test(t)) return ok(act('media_control', { action: 'next' }));
+  if (/^(previous|previous song|previous track|last song|go back a song)$/.test(t)) return ok(act('media_control', { action: 'previous' }));
+  // timer
+  if ((m = t.match(new RegExp('timer.*?' + NUM + '\\s*(second|sec|minute|min|hour)')) || t.match(new RegExp(NUM + '\\s*(second|sec|minute|min|hour)s?( timer)'))) && /timer/.test(t)) {
+    const n = toNum(m[1]), u = m[2];
+    const sec = n * (/^h/.test(u) ? 3600 : /^m/.test(u) ? 60 : 1);
+    if (sec > 0) return ok(act('set_timer', { seconds: sec }), 'Timer set.');
+  }
+  // alarm (needs am/pm or an hour of 13+, otherwise the AI asks)
+  if ((m = t.match(/alarm.*?(?:at|for)\s*(\d{1,2})(?:[: ](\d{2}))?\s*(a\s?m|p\s?m)?/)) && /alarm/.test(t)) {
+    let h = +m[1]; const mi = m[2] ? +m[2] : 0; const ap = (m[3] || '').replace(/\s/g, '');
+    if (ap === 'pm' && h < 12) h += 12;
+    if (ap === 'am' && h === 12) h = 0;
+    if (ap || h >= 13) return ok(act('set_alarm', { hour: h, minute: mi }), 'Alarm set for ' + String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + '.');
+  }
+  // settings pages
+  if ((m = t.match(/^(?:open )?(wi-?fi|bluetooth|display|sound|battery saver|location|airplane(?: mode)?) settings?$/))) {
+    const k = m[1]; const page = /wi/.test(k) ? 'wifi' : /battery/.test(k) ? 'battery' : /airplane/.test(k) ? 'airplane' : k;
+    return ok(act('open_settings', { page }));
+  }
+  // info
+  if (/\bbattery\b/.test(t) && /(level|percent|status|how much|charge|left|\?)|^battery$/.test(t + '?')) { const r = act('battery_status'); return ok(r, r) }
+  if (/what(?:'s| is)? the time|what time is it|current time/.test(t)) { say(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }), false); mood('cool'); return true }
+  if (/what(?:'s| is)? (?:the )?(?:date|day)|what day is it|today'?s date/.test(t)) { say(new Date().toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }), false); mood('cool'); return true }
+  // web + maps
+  if ((m = t.match(/^(?:google|search for|look up)\s+(.+)$/))) return ok(act('web_search', { query: m[1] }));
+  if ((m = t.match(/^(?:navigate to|take me to|directions to|route to)\s+(.+)$/))) return ok(act('navigate', { place: m[1] }));
+  // apps (short, simple names only; anything longer goes to the AI)
+  if ((m = t.match(/^(?:open|launch|start|go to|switch to)\s+(.+)$/)) && !/\b(and|then|search|for|message|text|call)\b/.test(m[1]) && m[1].split(' ').length <= 3)
+    return ok(act('open_app', { name: m[1] }));
+  if ((m = t.match(/^(?:close|quit|exit|kill|force stop)\s+(.+)$/)) && !/\b(and|then)\b/.test(m[1]) && m[1].split(' ').length <= 3)
+    return ok(act('close_app', { name: m[1] }));
+  return false;
+}
+
 let busy = false;
 async function handle(text) {
   if (busy) return;
+  try { if (fast(text)) return } catch (e) {}
   busy = true;
   try { A.newTurn && A.newTurn() } catch {}
   const key = (A.getKey && A.getKey()) || '';

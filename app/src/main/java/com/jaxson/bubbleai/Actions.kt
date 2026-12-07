@@ -99,16 +99,37 @@ class Actions(private val ctx: Context) {
     private fun granted(p: String) = ctx.checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
 
     // ---------- apps ----------
-    private fun findApp(name: String): Pair<String, CharSequence>? {
+    private var appCache: List<Triple<String, String, String>>? = null
+    private var appCacheAt = 0L
+
+    private fun norm(s: String) = s.lowercase().filter { it.isLetterOrDigit() }
+
+    private fun apps(): List<Triple<String, String, String>> {
+        val now = System.currentTimeMillis()
+        val c = appCache
+        if (c != null && now - appCacheAt < 60000) return c
         val pm = ctx.packageManager
         val q = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val apps = pm.queryIntentActivities(q, 0).filter { it.activityInfo.packageName != ctx.packageName }
-        val want = name.trim().lowercase()
+        val list = pm.queryIntentActivities(q, 0)
+            .filter { it.activityInfo.packageName != ctx.packageName }
+            .map { val l = it.loadLabel(pm).toString(); Triple(it.activityInfo.packageName, l, norm(l)) }
+        appCache = list
+        appCacheAt = now
+        return list
+    }
+
+    /** call once at start so the first "open ..." is instant */
+    fun warm() { try { apps() } catch (e: Exception) { } }
+
+    private fun findApp(name: String): Pair<String, CharSequence>? {
+        val want = norm(name)
         if (want.isEmpty()) return null
-        val hit = apps.firstOrNull { it.loadLabel(pm).toString().lowercase() == want }
-            ?: apps.firstOrNull { it.loadLabel(pm).toString().lowercase().contains(want) }
+        val l = apps()
+        val hit = l.firstOrNull { it.third == want }
+            ?: l.firstOrNull { it.third.contains(want) }
+            ?: l.firstOrNull { it.third.length >= 4 && want.contains(it.third) }
             ?: return null
-        return Pair(hit.activityInfo.packageName, hit.loadLabel(pm))
+        return Pair(hit.first, hit.second)
     }
 
     private fun openApp(name: String): String {

@@ -309,6 +309,7 @@ class BubbleService : Service() {
         ).apply { gravity = Gravity.TOP or Gravity.START }
         wm.addView(web, lp)
         brain = web
+        Thread { actions.warm() }.start()
     }
 
     private fun js(code: String) { brain?.evaluateJavascript(code, null) }
@@ -419,6 +420,10 @@ class BubbleService : Service() {
             startListening(
                 Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 700L)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 500L)
             )
         }
     }
