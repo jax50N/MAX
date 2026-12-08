@@ -24,3 +24,7 @@ Get free key at aistudio.google.com → paste in app → do steps 1–3 → STAR
 - Screen reading = text/labels only, no pixels. Some apps hide content.
 - Some phones kill background mic: set battery to *Unrestricted* for MAX.
 - Never calls/messages unless you ask. Check AI actions you care about.
+
+## Hidden folder note
+GitHub web upload skips hidden folders. Create the file `.github/workflows/build.yml` by hand
+(Add file → Create new file → type `.github/workflows/build.yml` → paste content of `WORKFLOW-build.yml`).
