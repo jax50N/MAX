@@ -1,8 +1,0 @@
-{
-  "appId": "com.max.assistant",
-  "appName": "MAX",
-  "webDir": "dist",
-  "server": {
-    "androidScheme": "https"
-  }
-}
