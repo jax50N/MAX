@@ -55,9 +55,11 @@ class Actions(private val ctx: Context) {
         val t = to.trim()
         if (t.matches(Regex("[+\\d\\s()-]{5,}"))) return t
         if (ctx.checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
-        val P = ContactsContract.CommonDataKinds.Phone
         ctx.contentResolver.query(
-            P.CONTENT_URI, arrayOf(P.NUMBER), "${P.DISPLAY_NAME} LIKE ?", arrayOf("%$t%"), null
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            arrayOf(ContactsContract.CommonDataKinds.Phone.NUMBER),
+            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME + " LIKE ?",
+            arrayOf("%$t%"), null
         )?.use { if (it.moveToFirst()) return it.getString(0) }
         return null
     }
