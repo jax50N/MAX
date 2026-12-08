@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.graphics.drawable.Icon
 import android.os.*
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -25,6 +26,10 @@ import java.util.Locale
 import kotlin.math.abs
 
 class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
+    companion object {
+        @Volatile var isRunning = false
+    }
+
     private val main = Handler(Looper.getMainLooper())
     private val wakeStrip = Regex("^(hey )?(max|maks|maxx|mac|macs|mex|mags|marks|maxs)\\b[ ,.]*")
     private lateinit var wm: WindowManager
@@ -41,25 +46,42 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     private var homeX = 0
     private var homeY = 0
     private var size = 0
+    private val chat = ArrayList<String>()
 
-    // offline silent wake-word
+    // offline silent wake word
     private var vosk: SpeechService? = null
     private var model: Model? = null
     private var loadingModel = false
     private var triggered = false
 
+    private val watchdog = Runnable {
+        if (awaiting) {
+            rec?.cancel()
+            awaiting = false
+            orb.state = OrbView.State.IDLE
+            whenQuiet { startWake() }
+        }
+    }
+
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
-    private fun cornerY() = resources.displayMetrics.heightPixels - size - dp(140)
+    private fun screenW() = resources.displayMetrics.widthPixels
+    private fun screenH() = resources.displayMetrics.heightPixels
+    private fun cornerY() = screenH() - size - dp(140)
 
     override fun onBind(i: Intent?): IBinder? = null
 
+    override fun onCreate() { super.onCreate(); isRunning = true }
+
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "STOP") { stopSelf(); return START_NOT_STICKY }
         startFg()
         if (!started) {
             started = true
             tts = TextToSpeech(this, this)
             setupOrb()
             startWake()
+        } else if (intent?.action == "REFRESH") {
+            if (Prefs.always(this)) startWake() else stopWake()
         }
         return START_STICKY
     }
@@ -67,10 +89,18 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     private fun startFg() {
         val nm = getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel("max", "MAX", NotificationManager.IMPORTANCE_LOW))
+        val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, MaxService::class.java).setAction("STOP"), PendingIntent.FLAG_IMMUTABLE
+        )
         val n = Notification.Builder(this, "max")
-            .setContentTitle("MAX is listening")
-            .setContentText("Say \"Max\", wait, then speak")
-            .setSmallIcon(R.drawable.ic_orb).build()
+            .setContentTitle("MAX is on")
+            .setContentText(if (Prefs.always(this)) "Say \"Max\", wait for the beep, then speak" else "Tap the orb to talk")
+            .setSmallIcon(R.drawable.ic_orb)
+            .setContentIntent(open)
+            .setOngoing(true)
+            .addAction(Notification.Action.Builder(Icon.createWithResource(this, R.drawable.ic_orb), "Stop", stop).build())
+            .build()
         if (Build.VERSION.SDK_INT >= 29)
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, n)
@@ -86,8 +116,12 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         wm = getSystemService(Context.WINDOW_SERVICE) as WindowManager
         size = dp(84)
         orb = OrbView(this)
-        homeX = (resources.displayMetrics.widthPixels - size) / 2
+        homeX = (screenW() - size) / 2
         homeY = dp(36)
+        Prefs.homePos(this)?.let {
+            homeX = it.first.coerceIn(0, screenW() - size)
+            homeY = it.second.coerceIn(0, screenH() - size)
+        }
         lp = WindowManager.LayoutParams(
             size, size, WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -106,11 +140,15 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
                     val dx = (e.rawX - sx).toInt()
                     val dy = (e.rawY - sy).toInt()
                     if (abs(dx) > dp(6) || abs(dy) > dp(6)) moved = true
-                    if (moved) { lp.x = ox + dx; lp.y = oy + dy; wm.updateViewLayout(orb, lp) }
+                    if (moved) {
+                        lp.x = (ox + dx).coerceIn(0, screenW() - size)
+                        lp.y = (oy + dy).coerceIn(0, screenH() - size)
+                        wm.updateViewLayout(orb, lp)
+                    }
                 }
                 MotionEvent.ACTION_UP -> {
                     if (!moved) { if (!busy) activate() }
-                    else if (!busy) { homeX = lp.x; homeY = lp.y }
+                    else if (!busy) { homeX = lp.x; homeY = lp.y; Prefs.setHome(this, homeX, homeY) }
                 }
             }
             true
@@ -186,9 +224,10 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         main.postDelayed({ listen() }, 250)
     }
 
-    // ---------- command listening (Google recognizer, only after wake/tap) ----------
+    // ---------- command listening (only after wake word or tap) ----------
     private fun speak(t: String) {
-        if (ttsReady && t.isNotBlank()) tts?.speak(t, TextToSpeech.QUEUE_ADD, null, System.nanoTime().toString())
+        if (ttsReady && t.isNotBlank() && Prefs.voice(this))
+            tts?.speak(t, TextToSpeech.QUEUE_ADD, null, System.nanoTime().toString())
     }
 
     private fun whenQuiet(then: () -> Unit) {
@@ -208,6 +247,8 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         if (!running || busy || !awaiting) return
         main.post {
             try {
+                main.removeCallbacks(watchdog)
+                main.postDelayed(watchdog, 15000)
                 rec?.destroy()
                 rec = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
                 val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -216,6 +257,7 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
                     .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
                 rec?.startListening(i)
             } catch (e: Exception) {
+                Prefs.log(this, "listen failed: ${e.message}")
                 awaiting = false
                 orb.state = OrbView.State.IDLE
                 whenQuiet { startWake() }
@@ -224,6 +266,7 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     }
 
     override fun onResults(b: Bundle?) {
+        main.removeCallbacks(watchdog)
         val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.lowercase() ?: ""
         if (text.isNotBlank()) Prefs.log(this, "heard: $text")
         awaiting = false
@@ -235,7 +278,10 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     }
 
     override fun onError(code: Int) {
+        main.removeCallbacks(watchdog)
         if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { stopSelf(); return }
+        if (code != SpeechRecognizer.ERROR_NO_MATCH && code != SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+            Prefs.log(this, "speech error $code")
         awaiting = false
         orb.state = OrbView.State.IDLE
         whenQuiet { startWake() }
@@ -258,34 +304,48 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         Thread {
             try { agent(cmd) } catch (e: Exception) {
                 Prefs.log(this, "ERROR: ${e.message}")
-                speak("Sorry. " + (e.message ?: "Error").take(80))
+                speak("Sorry. " + (e.message ?: "Something went wrong").take(90))
             }
             main.post { finish() }
         }.start()
     }
 
+    private fun remember(line: String) {
+        chat.add(line)
+        while (chat.size > 8) chat.removeAt(0)
+    }
+
     private fun agent(cmd: String) {
         val acts = Actions(this)
+        remember("User: $cmd")
+
+        // fast local paths: no AI needed
         Regex("^(?:please )?(?:open|launch|start) (.+?)(?: app)?$").find(cmd)?.let {
-            val r = acts.openApp(it.groupValues[1])
-            Prefs.log(this, "open_app -> $r")
-            speak(if (r.startsWith("opened")) "Opening ${it.groupValues[1]}" else r)
-            return
+            val name = it.groupValues[1]
+            if (name.split(" ").size <= 3 && !name.contains(" and ") && !name.contains(" then ")) {
+                val r = acts.openApp(name)
+                Prefs.log(this, "open_app $name -> $r")
+                if (r.startsWith("opened")) { speak("Opening $name"); remember("MAX: opened $name"); return }
+            }
         }
         Regex("^(?:please )?call (.+)$").find(cmd)?.let {
             val r = acts.call(it.groupValues[1])
-            Prefs.log(this, "call -> $r")
-            speak(if (r == "calling") "Calling ${it.groupValues[1]}" else r)
+            Prefs.log(this, "call ${it.groupValues[1]} -> $r")
+            speak(if (r == "calling") "Calling ${it.groupValues[1]}" else "I could not find ${it.groupValues[1]} in your contacts")
+            remember("MAX: $r")
             return
         }
+
         val hist = ArrayList<String>()
+        var lastSay = ""
         for (step in 1..8) {
             val screen = MaxAccessibilityService.instance?.dumpScreen()
                 ?: "(accessibility service is OFF - cannot see screen)"
-            val r = Brain.ask(this, cmd, hist, screen)
-            speak(r.optString("say", ""))
+            val r = Brain.ask(this, cmd, hist, screen, chat.takeLast(7))
+            val say = r.optString("say", "")
+            if (say.isNotBlank()) { speak(say); lastSay = say }
             val arr = r.optJSONArray("actions") ?: JSONArray()
-            main.post { orb.state = OrbView.State.WORKING }
+            if (arr.length() > 0) main.post { orb.state = OrbView.State.WORKING }
             for (i in 0 until minOf(arr.length(), 5)) {
                 val a = arr.getJSONObject(i)
                 val res = acts.run(a)
@@ -296,6 +356,7 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
             if (r.optBoolean("done", true)) break
             Thread.sleep(800)
         }
+        if (lastSay.isNotBlank()) remember("MAX: $lastSay")
     }
 
     private fun finish() {
@@ -308,6 +369,8 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         running = false
+        isRunning = false
+        main.removeCallbacksAndMessages(null)
         stopWake()
         try { model?.close() } catch (_: Exception) {}
         anim?.cancel()

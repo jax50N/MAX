@@ -1,30 +1,31 @@
-# MAX – personal phone AI (Android)
+# MAX – personal voice assistant for Android
 
-Floating orb. Say "Max ..." (or tap the orb). Orb drags anywhere; slides to bottom-left while working.
+Floating orb on top of the screen. Say **"Max"**, wait for the beep, then speak. Or tap the orb.
+Drag the orb anywhere. While MAX works it slides to the bottom-left corner, then returns.
 
-**Can:** open apps · call · WhatsApp message · read screen (accessibility tree) · tap / type / scroll / back / home.
+## Features
+- Silent offline wake word (Vosk), Google speech only after wake → no idle beeps
+- Open apps, call contacts, WhatsApp messages
+- Screen understanding via accessibility (text, buttons, switches) → tap, type, scroll, back, home
+- Flashlight, volume, timer, alarm, web search, maps, settings pages
+- Answers questions, remembers the last few turns for follow-ups
+- Gemini brain (free key), retries, clear error messages, activity log, "Test AI" button
 
 ## Build
-1. Push this folder to a new GitHub repo (branch `main`).
-2. Actions → *Build APK* → download `MAX-apk` artifact → install `app-debug.apk`.
-3. Optional fixed signing key (updates install over old app): add secrets
-   `KEYSTORE_B64` (base64 of .jks), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
+1. Create repo, upload all files. The hidden folder `.github/workflows/build.yml` must be created by hand:
+   *Add file → Create new file → `.github/workflows/build.yml` → paste `WORKFLOW-build.yml`*.
+2. Actions → *Build APK* → download artifact `MAX-apk` → install `app-debug.apk`.
+3. Optional fixed signing key (updates install over the old app): secrets
+   `KEYSTORE_B64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`.
 
-## Setup on phone
-Get free key at aistudio.google.com → paste in app → do steps 1–3 → START MAX.
+## First run
+Open app → paste Gemini key (aistudio.google.com) → **Test AI** → tick every Setup row → **Start**.
 
-## Examples
-- "Max open YouTube"
-- "Max call Mom"
-- "Max WhatsApp Sam saying I'll be late"
-- "Max open Settings and turn on Wi-Fi"
+## Try
+"open YouTube" · "call Mom" · "WhatsApp Sam I'll be late" · "turn on the flashlight" ·
+"set a timer for 10 minutes" · "what is on my screen" · "open Settings and turn on Bluetooth"
 
-## Limits
-- Wake word uses Android speech recognition (needs internet, restarts in loop). For true offline wake word, swap in Picovoice Porcupine.
-- Screen reading = text/labels only, no pixels. Some apps hide content.
-- Some phones kill background mic: set battery to *Unrestricted* for MAX.
-- Never calls/messages unless you ask. Check AI actions you care about.
-
-## Hidden folder note
-GitHub web upload skips hidden folders. Create the file `.github/workflows/build.yml` by hand
-(Add file → Create new file → type `.github/workflows/build.yml` → paste content of `WORKFLOW-build.yml`).
+## Notes
+- Screen reading is text/labels only, not pixels. Some apps hide content.
+- MAX never types passwords or payment details. It only calls/messages when you ask.
+- Some phones block background launches: allow "Display over other apps" and "Pop-up while in background".
