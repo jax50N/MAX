@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">MAX</string>
+    <string name="a11y_desc">Lets MAX read what is on screen and tap or type for you when you ask.</string>
+</resources>
