@@ -16,6 +16,8 @@ class MainActivity : Activity() {
     private lateinit var key: EditText
     private lateinit var model: EditText
     private lateinit var cc: EditText
+    private lateinit var always: CheckBox
+    private lateinit var logv: TextView
 
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
@@ -40,6 +42,12 @@ class MainActivity : Activity() {
         model = field("Model", Prefs.model(this))
         cc = field("Default country code (91 = India)", Prefs.cc(this))
         root.addView(key); root.addView(model); root.addView(cc)
+        always = CheckBox(this).apply {
+            text = "Always listen for \"Max\" (off = tap orb to talk)"
+            isChecked = Prefs.always(this@MainActivity)
+            setTextColor(0xFFE6EDF7.toInt())
+        }
+        root.addView(always)
         root.addView(btn("1. Allow overlay (orb)") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         })
@@ -52,7 +60,7 @@ class MainActivity : Activity() {
             requestPermissions(p.toTypedArray(), 1)
         })
         root.addView(btn("START MAX") {
-            Prefs.save(this, key.text.toString(), model.text.toString(), cc.text.toString())
+            Prefs.save(this, key.text.toString(), model.text.toString(), cc.text.toString(), always.isChecked)
             if (!Settings.canDrawOverlays(this)) toast("Do step 1 first")
             else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) toast("Do step 3 first")
             else startForegroundService(Intent(this, MaxService::class.java))
@@ -60,6 +68,9 @@ class MainActivity : Activity() {
         root.addView(btn("STOP MAX") { stopService(Intent(this, MaxService::class.java)) })
         status = label("")
         root.addView(status)
+        root.addView(btn("Refresh log") { onResume() })
+        logv = label("").apply { textSize = 12f }
+        root.addView(logv)
         setContentView(ScrollView(this).apply { addView(root) })
     }
 
@@ -69,7 +80,10 @@ class MainActivity : Activity() {
         status.text = "Overlay ${ok(Settings.canDrawOverlays(this))}   " +
             "Screen access ${ok(MaxAccessibilityService.instance != null)}   " +
             "Mic ${ok(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)}"
+        refreshLog()
     }
+
+    private fun refreshLog() { logv.text = "LOG:\n" + Prefs.readLog(this) }
 
     private fun toast(t: String) = Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
 }

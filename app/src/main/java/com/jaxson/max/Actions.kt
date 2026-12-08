@@ -43,7 +43,7 @@ class Actions(private val ctx: Context) {
         return best
     }
 
-    private fun openApp(name: String): String {
+    fun openApp(name: String): String {
         val pkg = findPackage(name) ?: return "app not found"
         val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return "cannot launch"
         i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -64,7 +64,7 @@ class Actions(private val ctx: Context) {
         return null
     }
 
-    private fun call(to: String): String {
+    fun call(to: String): String {
         val num = resolve(to) ?: return "contact not found"
         if (ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED)
             return "no call permission"

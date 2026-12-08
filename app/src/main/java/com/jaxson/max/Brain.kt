@@ -30,7 +30,7 @@ Never call or message anyone unless the user asked. If screen access is off, tel
             .put("systemInstruction", JSONObject().put("parts", JSONArray().put(JSONObject().put("text", SYSTEM))))
             .put("contents", JSONArray().put(JSONObject().put("role", "user")
                 .put("parts", JSONArray().put(JSONObject().put("text", prompt)))))
-            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2))
+            .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.2).apply { if (Prefs.model(ctx).contains("2.5")) put("thinkingConfig", JSONObject().put("thinkingBudget", 0)) })
         val c = URL("https://generativelanguage.googleapis.com/v1beta/models/${Prefs.model(ctx)}:generateContent")
             .openConnection() as HttpURLConnection
         c.requestMethod = "POST"
@@ -41,10 +41,16 @@ Never call or message anyone unless the user asked. If screen access is off, tel
         c.setRequestProperty("x-goog-api-key", Prefs.key(ctx))
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode
-        if (code !in 200..299) throw RuntimeException("API error $code")
+        if (code !in 200..299) {
+            val err = c.errorStream?.bufferedReader()?.readText() ?: ""
+            val msg = try { JSONObject(err).getJSONObject("error").getString("message") } catch (e: Exception) { err }
+            throw RuntimeException("API $code: " + msg.take(120))
+        }
         val text = c.inputStream.bufferedReader().readText()
         val out = JSONObject(text).getJSONArray("candidates").getJSONObject(0)
             .getJSONObject("content").getJSONArray("parts").getJSONObject(0).getString("text")
-        return JSONObject(out.trim().removePrefix("```json").removeSuffix("```").trim())
+        val s = out.indexOf('{')
+        val e = out.lastIndexOf('}')
+        return JSONObject(if (s >= 0 && e > s) out.substring(s, e + 1) else out)
     }
 }

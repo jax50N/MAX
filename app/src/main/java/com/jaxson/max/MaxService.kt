@@ -21,7 +21,7 @@ import kotlin.math.abs
 
 class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     private val main = Handler(Looper.getMainLooper())
-    private val wake = Regex("\\b(max|maks|maxx|mac|macs|mex)\\b")
+    private val wake = Regex("\\b(max|maks|maxx|mac|macs|mex|mags|marks|maxs)\\b")
     private lateinit var wm: WindowManager
     private lateinit var orb: OrbView
     private lateinit var lp: WindowManager.LayoutParams
@@ -36,6 +36,13 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     private var homeX = 0
     private var homeY = 0
     private var size = 0
+    private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager }
+
+    private fun beeps(mute: Boolean) {
+        val d = if (mute) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE
+        for (s in intArrayOf(android.media.AudioManager.STREAM_NOTIFICATION, android.media.AudioManager.STREAM_SYSTEM))
+            try { audio.adjustStreamVolume(s, d, 0) } catch (_: Exception) {}
+    }
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun cornerY() = resources.displayMetrics.heightPixels - size - dp(140)
@@ -144,20 +151,26 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
 
     private fun listen() {
         if (!running || busy) return
+        if (!Prefs.always(this) && !awaiting) return
         main.post {
             try {
+                beeps(true)
                 rec?.destroy()
                 rec = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
                 val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
+                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+                    .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
                 rec?.startListening(i)
             } catch (e: Exception) { main.postDelayed({ listen() }, 1500) }
         }
     }
 
     override fun onResults(b: Bundle?) {
+        beeps(false)
         val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.lowercase() ?: ""
+        if (text.isNotBlank()) Prefs.log(this, "heard: $text")
         if (awaiting) {
             awaiting = false
             if (text.isNotBlank()) run(text) else { orb.state = OrbView.State.IDLE; listen() }
@@ -175,9 +188,10 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     }
 
     override fun onError(code: Int) {
+        beeps(false)
         if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { stopSelf(); return }
         if (awaiting) { awaiting = false; orb.state = OrbView.State.IDLE }
-        main.postDelayed({ listen() }, if (code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 600)
+        main.postDelayed({ listen() }, if (code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 900)
     }
 
     override fun onRmsChanged(rms: Float) { orb.level = ((rms + 2f) / 12f).coerceIn(0f, 1f) }
@@ -195,13 +209,28 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         orb.animate().scaleX(0.7f).scaleY(0.7f).setDuration(300).start()
         moveTo(dp(12), cornerY())
         Thread {
-            try { agent(cmd) } catch (e: Exception) { speak("Sorry. " + (e.message ?: "Error").take(80)) }
+            try { agent(cmd) } catch (e: Exception) {
+                Prefs.log(this, "ERROR: ${e.message}")
+                speak("Sorry. " + (e.message ?: "Error").take(80))
+            }
             main.post { finish() }
         }.start()
     }
 
     private fun agent(cmd: String) {
         val acts = Actions(this)
+        Regex("^(?:please )?(?:open|launch|start) (.+?)(?: app)?$").find(cmd)?.let {
+            val r = acts.openApp(it.groupValues[1])
+            Prefs.log(this, "open_app -> $r")
+            speak(if (r.startsWith("opened")) "Opening ${it.groupValues[1]}" else r)
+            return
+        }
+        Regex("^(?:please )?call (.+)$").find(cmd)?.let {
+            val r = acts.call(it.groupValues[1])
+            Prefs.log(this, "call -> $r")
+            speak(if (r == "calling") "Calling ${it.groupValues[1]}" else r)
+            return
+        }
         val hist = ArrayList<String>()
         for (step in 1..8) {
             val screen = MaxAccessibilityService.instance?.dumpScreen()
@@ -212,7 +241,9 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
             main.post { orb.state = OrbView.State.WORKING }
             for (i in 0 until minOf(arr.length(), 5)) {
                 val a = arr.getJSONObject(i)
-                hist.add("$a -> ${acts.run(a)}")
+                val res = acts.run(a)
+                Prefs.log(this, "$a -> $res")
+                hist.add("$a -> $res")
                 Thread.sleep(900)
             }
             if (r.optBoolean("done", true)) break
@@ -230,6 +261,7 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
 
     override fun onDestroy() {
         running = false
+        beeps(false)
         anim?.cancel()
         try { wm.removeView(orb) } catch (_: Exception) {}
         rec?.destroy()
