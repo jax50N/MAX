@@ -1,12 +1,9 @@
-# MAX
+# MAX — Personal Phone AI Assistant (No Android Studio Required)
 
-Personal AI assistant for Android with a floating crimson orb.
+This repository contains the rebuilt **MAX** assistant app with hands-free **"MAX"** wake-word detection, an **Allowances & Permissions** screen, working buttons, direct phone calling (`CALL_PHONE` / `ACTION_DIAL`), WhatsApp chat opening, app launching, and device controls.
 
-- Tap the orb: HUD opens and the current screen is snapshotted (needs Accessibility).
-- Long-press the orb: talk. Drag it anywhere; it snaps to the nearest edge.
-- Simple commands (flashlight, volume, alarms, timers, open app, call) run locally and instantly.
-- Everything else goes to your cloud model with tool-calling (see `app/src/main/assets/tools.json`).
+## Build via GitHub Actions (No Android Studio Needed)
 
-## Build
-Push to `main`. GitHub Actions builds the APK and publishes it under Releases as **MAX (latest)**.
-Install it, open MAX, and follow section 01 (permissions), then add an API key in section 03.
+1. Unzip the archive and push all files to your GitHub repository (`main` or `master` branch).
+2. Open **Actions** on GitHub and wait for **Build MAX Android APK** to finish.
+3. Download `app-debug.apk` from **Artifacts** and install it on your Android phone.

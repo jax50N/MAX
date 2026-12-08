@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>MAX — Personal Phone Assistant</title>
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <header class="top-bar">
+      <div class="brand-group">
+        <span class="brand-mark" aria-hidden="true"></span>
+        <div>
+          <h1 class="brand-title">MAX</h1>
+          <p class="brand-subtitle">Wake word: <strong id="wake-word-label">MAX</strong></p>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-permissions" type="button" class="btn-chip" aria-label="Open Allowances and Permissions">
+          Allowances
+        </button>
+        <button id="btn-settings" type="button" class="btn-chip" aria-label="Open Assistant Settings">
+          Settings
+        </button>
+      </div>
+    </header>
+
+    <main class="stage">
+      <div id="status-banner" class="status-pill" role="status" aria-live="polite">
+        <span class="status-dot" id="status-dot"></span>
+        <span id="status-text">Initializing wake word engine...</span>
+      </div>
+
+      <div class="orb-wrapper">
+        <div class="orb-ring orb-ring-outer" id="orb-ring-outer"></div>
+        <div class="orb-ring orb-ring-inner" id="orb-ring-inner"></div>
+        <button id="max-orb" type="button" class="max-orb state-standby" aria-label="MAX Voice Orb - Say MAX or tap to toggle listening">
+          <span class="orb-core"></span>
+          <span class="orb-label" id="orb-label">SAY "MAX"</span>
+        </button>
+      </div>
+
+      <section class="transcript-panel" aria-label="Live Voice Transcript and Action Log">
+        <div class="transcript-header">
+          <span class="panel-label">TRANSCRIPT</span>
+          <button id="btn-clear-log" type="button" class="btn-ghost">Clear</button>
+        </div>
+        <p id="live-transcript" class="live-transcript">Listening for wake word "MAX"...</p>
+
+        <div class="command-box" id="command-box">
+          <div class="command-meta">
+            <span class="panel-label">LAST EXECUTED ACTION</span>
+            <span id="action-badge" class="badge badge-idle">IDLE</span>
+          </div>
+          <p id="action-detail" class="action-detail">No phone action executed yet.</p>
+        </div>
+
+        <div class="manual-cmd-row">
+          <input
+            id="manual-command-input"
+            type="text"
+            class="cmd-input"
+            placeholder='Try: "call 9876543210", "open whatsapp 9876543210", "open youtube"'
+            autocomplete="off"
+          />
+          <button id="btn-run-command" type="button" class="btn-primary">Run</button>
+        </div>
+      </section>
+
+      <section class="quick-actions" aria-label="Quick Device Actions">
+        <button id="btn-quick-call" type="button" class="action-card">
+          <span class="action-title">Direct Call</span>
+          <span class="action-desc">Place phone call via intent</span>
+        </button>
+        <button id="btn-quick-wa" type="button" class="action-card">
+          <span class="action-title">WhatsApp Chat</span>
+          <span class="action-desc">Open direct chat thread</span>
+        </button>
+        <button id="btn-quick-app" type="button" class="action-card">
+          <span class="action-title">Launch App</span>
+          <span class="action-desc">Open installed Android app</span>
+        </button>
+        <button id="btn-quick-toggle-wake" type="button" class="action-card">
+          <span class="action-title" id="wake-toggle-title">Wake: Active</span>
+          <span class="action-desc" id="wake-toggle-desc">Tap to pause/resume "MAX"</span>
+        </button>
+      </section>
+    </main>
+
+    <div id="allowances-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="allowances-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="allowances-title" class="modal-title">Allowances &amp; Permissions</h2>
+            <p class="modal-subtitle">Grant Android capabilities MAX needs to operate hands-free.</p>
+          </div>
+          <button id="btn-close-allowances" type="button" class="btn-icon" aria-label="Close Allowances">✕</button>
+        </div>
+
+        <div class="allowance-list">
+          <div class="allowance-item" data-perm="microphone">
+            <div class="allowance-info">
+              <div class="allowance-name-row">
+                <span class="allowance-name">Microphone &amp; Speech Recognition</span>
+                <span id="badge-perm-mic" class="perm-pill perm-pending">CHECKING</span>
+              </div>
+              <p class="allowance-desc">Required to hear wake word "MAX" and transcribe spoken commands without holding the orb.</p>
+            </div>
+            <button id="btn-grant-mic" type="button" class="btn-grant">Grant</button>
+          </div>
+
+          <div class="allowance-item" data-perm="phone">
+            <div class="allowance-info">
+              <div class="allowance-name-row">
+                <span class="allowance-name">Direct Phone Calls (CALL_PHONE)</span>
+                <span id="badge-perm-phone" class="perm-pill perm-pending">CHECKING</span>
+              </div>
+              <p class="allowance-desc">Allows MAX to place phone calls directly when you say "MAX, call [number]".</p>
+            </div>
+            <button id="btn-grant-phone" type="button" class="btn-grant">Grant</button>
+          </div>
+
+          <div class="allowance-item" data-perm="overlay">
+            <div class="allowance-info">
+              <div class="allowance-name-row">
+                <span class="allowance-name">Display Over Other Apps</span>
+                <span id="badge-perm-overlay" class="perm-pill perm-pending">CHECKING</span>
+              </div>
+              <p class="allowance-desc">Lets MAX surface assistant controls over other apps when controlling your device.</p>
+            </div>
+            <button id="btn-grant-overlay" type="button" class="btn-grant">Allow</button>
+          </div>
+
+          <div class="allowance-item" data-perm="battery">
+            <div class="allowance-info">
+              <div class="allowance-name-row">
+                <span class="allowance-name">Ignore Battery Optimization</span>
+                <span id="badge-perm-battery" class="perm-pill perm-pending">CHECKING</span>
+              </div>
+              <p class="allowance-desc">Prevents Android from killing MAX's listening loop while waiting for "MAX".</p>
+            </div>
+            <button id="btn-grant-battery" type="button" class="btn-grant">Allow</button>
+          </div>
+
+          <div class="allowance-item" data-perm="apps">
+            <div class="allowance-info">
+              <div class="allowance-name-row">
+                <span class="allowance-name">App Launch &amp; WhatsApp Routing</span>
+                <span id="badge-perm-apps" class="perm-pill perm-ready">READY</span>
+              </div>
+              <p class="allowance-desc">Opens WhatsApp chats and launches apps like YouTube, Camera, Maps, Settings, or Spotify.</p>
+            </div>
+            <button id="btn-test-apps" type="button" class="btn-secondary">Test</button>
+          </div>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-refresh-allowances" type="button" class="btn-secondary">Refresh Status</button>
+          <button id="btn-grant-all" type="button" class="btn-primary">Request All Allowances</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div>
+            <h2 id="settings-title" class="modal-title">MAX Settings</h2>
+            <p class="modal-subtitle">Configure hands-free wake behavior, speech feedback, and custom app aliases.</p>
+          </div>
+          <button id="btn-close-settings" type="button" class="btn-icon" aria-label="Close Settings">✕</button>
+        </div>
+
+        <div class="settings-form">
+          <label class="field-group">
+            <span class="field-label">Wake Word Trigger</span>
+            <input id="setting-wake-word" type="text" class="cmd-input" value="max" />
+          </label>
+
+          <label class="field-group">
+            <span class="field-label">Default Country Code (for WhatsApp &amp; Calling)</span>
+            <input id="setting-country-code" type="text" class="cmd-input" value="91" />
+          </label>
+
+          <label class="toggle-row">
+            <span>Speak Confirmation Replies (TTS)</span>
+            <input id="setting-tts" type="checkbox" checked />
+          </label>
+
+          <label class="toggle-row">
+            <span>Continuous Hands-Free Wake Loop</span>
+            <input id="setting-always-wake" type="checkbox" checked />
+          </label>
+
+          <label class="field-group">
+            <span class="field-label">Custom App Package Map (JSON)</span>
+            <textarea id="setting-app-map" class="code-textarea" rows="5"></textarea>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <button id="btn-reset-settings" type="button" class="btn-secondary">Reset Defaults</button>
+          <button id="btn-save-settings" type="button" class="btn-primary">Save Settings</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>
