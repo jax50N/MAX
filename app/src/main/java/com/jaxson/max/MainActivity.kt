@@ -37,7 +37,7 @@ class MainActivity : Activity() {
         fun btn(t: String, f: () -> Unit) = Button(this).apply { text = t; setOnClickListener { f() } }
 
         root.addView(label("MAX", 30f))
-        root.addView(label("Say \"Max ...\" or tap the orb. Drag it anywhere."))
+        root.addView(label("Say \"Max\", wait for the beep, then speak. Or tap the orb. Drag it anywhere."))
         key = field("Gemini API key", Prefs.key(this))
         model = field("Model", Prefs.model(this))
         cc = field("Default country code (91 = India)", Prefs.cc(this))

@@ -16,12 +16,17 @@ import android.view.MotionEvent
 import android.view.WindowManager
 import android.view.animation.DecelerateInterpolator
 import org.json.JSONArray
+import org.vosk.Model
+import org.vosk.Recognizer
+import org.vosk.android.SpeechService
+import org.vosk.android.StorageService
+import java.io.IOException
 import java.util.Locale
 import kotlin.math.abs
 
 class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     private val main = Handler(Looper.getMainLooper())
-    private val wake = Regex("\\b(max|maks|maxx|mac|macs|mex|mags|marks|maxs)\\b")
+    private val wakeStrip = Regex("^(hey )?(max|maks|maxx|mac|macs|mex|mags|marks|maxs)\\b[ ,.]*")
     private lateinit var wm: WindowManager
     private lateinit var orb: OrbView
     private lateinit var lp: WindowManager.LayoutParams
@@ -36,13 +41,12 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
     private var homeX = 0
     private var homeY = 0
     private var size = 0
-    private val audio by lazy { getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager }
 
-    private fun beeps(mute: Boolean) {
-        val d = if (mute) android.media.AudioManager.ADJUST_MUTE else android.media.AudioManager.ADJUST_UNMUTE
-        for (s in intArrayOf(android.media.AudioManager.STREAM_NOTIFICATION, android.media.AudioManager.STREAM_SYSTEM))
-            try { audio.adjustStreamVolume(s, d, 0) } catch (_: Exception) {}
-    }
+    // offline silent wake-word
+    private var vosk: SpeechService? = null
+    private var model: Model? = null
+    private var loadingModel = false
+    private var triggered = false
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun cornerY() = resources.displayMetrics.heightPixels - size - dp(140)
@@ -55,7 +59,7 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
             started = true
             tts = TextToSpeech(this, this)
             setupOrb()
-            listen()
+            startWake()
         }
         return START_STICKY
     }
@@ -65,7 +69,7 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         nm.createNotificationChannel(NotificationChannel("max", "MAX", NotificationManager.IMPORTANCE_LOW))
         val n = Notification.Builder(this, "max")
             .setContentTitle("MAX is listening")
-            .setContentText("Say \"Max ...\"")
+            .setContentText("Say \"Max\", wait, then speak")
             .setSmallIcon(R.drawable.ic_orb).build()
         if (Build.VERSION.SDK_INT >= 29)
             startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
@@ -130,68 +134,111 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         }
     }
 
-    // ---------- voice ----------
+    // ---------- silent wake word (Vosk, offline, no beeps) ----------
+    private fun startWake() {
+        if (!running || busy || awaiting || vosk != null) return
+        if (!Prefs.always(this)) return
+        val m = model
+        if (m == null) {
+            if (loadingModel) return
+            loadingModel = true
+            Prefs.log(this, "loading wake model...")
+            StorageService.unpack(this, "model-en-us", "model",
+                { mdl: Model -> main.post { model = mdl; loadingModel = false; Prefs.log(this, "wake model ready"); startWake() } },
+                { e: IOException -> main.post { loadingModel = false; Prefs.log(this, "model error: ${e.message}") } })
+            return
+        }
+        try {
+            triggered = false
+            val r = Recognizer(m, 16000.0f, "[\"max\", \"[unk]\"]")
+            val s = SpeechService(r, 16000.0f)
+            s.startListening(object : org.vosk.android.RecognitionListener {
+                override fun onPartialResult(h: String?) = wakeHeard(h)
+                override fun onResult(h: String?) = wakeHeard(h)
+                override fun onFinalResult(h: String?) {}
+                override fun onError(e: Exception?) { Prefs.log(this@MaxService, "wake error: ${e?.message}") }
+                override fun onTimeout() {}
+            })
+            vosk = s
+        } catch (e: Exception) {
+            Prefs.log(this, "wake start failed: ${e.message}")
+            main.postDelayed({ startWake() }, 3000)
+        }
+    }
+
+    private fun wakeHeard(h: String?) {
+        if (h != null && !triggered && h.contains("max")) {
+            triggered = true
+            main.post { onWake() }
+        }
+    }
+
+    private fun stopWake() {
+        vosk?.let { try { it.stop(); it.shutdown() } catch (_: Exception) {} }
+        vosk = null
+    }
+
+    private fun onWake() {
+        if (busy || awaiting) return
+        stopWake()
+        awaiting = true
+        orb.state = OrbView.State.LISTENING
+        main.postDelayed({ listen() }, 250)
+    }
+
+    // ---------- command listening (Google recognizer, only after wake/tap) ----------
     private fun speak(t: String) {
         if (ttsReady && t.isNotBlank()) tts?.speak(t, TextToSpeech.QUEUE_ADD, null, System.nanoTime().toString())
     }
 
-    private fun listenWhenQuiet() {
-        main.postDelayed({
-            if (tts?.isSpeaking == true) listenWhenQuiet() else listen()
-        }, 500)
+    private fun whenQuiet(then: () -> Unit) {
+        main.postDelayed({ if (tts?.isSpeaking == true) whenQuiet(then) else then() }, 500)
     }
 
     private fun activate() {          // tap on orb
+        stopWake()
         rec?.cancel()
         awaiting = true
         orb.state = OrbView.State.LISTENING
         speak("Yes?")
-        listenWhenQuiet()
+        whenQuiet { listen() }
     }
 
     private fun listen() {
-        if (!running || busy) return
-        if (!Prefs.always(this) && !awaiting) return
+        if (!running || busy || !awaiting) return
         main.post {
             try {
-                beeps(true)
                 rec?.destroy()
                 rec = SpeechRecognizer.createSpeechRecognizer(this).also { it.setRecognitionListener(this) }
                 val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-                    .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     .putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
                 rec?.startListening(i)
-            } catch (e: Exception) { main.postDelayed({ listen() }, 1500) }
+            } catch (e: Exception) {
+                awaiting = false
+                orb.state = OrbView.State.IDLE
+                whenQuiet { startWake() }
+            }
         }
     }
 
     override fun onResults(b: Bundle?) {
-        beeps(false)
         val text = b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.lowercase() ?: ""
         if (text.isNotBlank()) Prefs.log(this, "heard: $text")
-        if (awaiting) {
-            awaiting = false
-            if (text.isNotBlank()) run(text) else { orb.state = OrbView.State.IDLE; listen() }
-            return
-        }
-        val m = wake.find(text)
-        if (m == null) { listen(); return }
-        val cmd = text.substring(m.range.last + 1).trim().trim(',', '.', ' ')
+        awaiting = false
+        val cmd = wakeStrip.replace(text, "").trim()
         if (cmd.isEmpty()) {
-            awaiting = true
-            orb.state = OrbView.State.LISTENING
-            speak("Yes?")
-            listenWhenQuiet()
+            orb.state = OrbView.State.IDLE
+            whenQuiet { startWake() }
         } else run(cmd)
     }
 
     override fun onError(code: Int) {
-        beeps(false)
         if (code == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) { stopSelf(); return }
-        if (awaiting) { awaiting = false; orb.state = OrbView.State.IDLE }
-        main.postDelayed({ listen() }, if (code == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) 1500 else 900)
+        awaiting = false
+        orb.state = OrbView.State.IDLE
+        whenQuiet { startWake() }
     }
 
     override fun onRmsChanged(rms: Float) { orb.level = ((rms + 2f) / 12f).coerceIn(0f, 1f) }
@@ -256,12 +303,13 @@ class MaxService : Service(), RecognitionListener, TextToSpeech.OnInitListener {
         orb.state = OrbView.State.IDLE
         orb.animate().scaleX(1f).scaleY(1f).setDuration(300).start()
         moveTo(homeX, homeY)
-        listenWhenQuiet()
+        whenQuiet { startWake() }
     }
 
     override fun onDestroy() {
         running = false
-        beeps(false)
+        stopWake()
+        try { model?.close() } catch (_: Exception) {}
         anim?.cancel()
         try { wm.removeView(orb) } catch (_: Exception) {}
         rec?.destroy()
