@@ -1,0 +1,10 @@
+<resources>
+    <style name="Theme.Max" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/black</item>
+        <item name="android:statusBarColor">@color/black</item>
+        <item name="android:navigationBarColor">@color/black</item>
+        <item name="android:colorAccent">@color/crimson</item>
+        <item name="android:textColorPrimary">@color/white</item>
+    </style>
+    <style name="Theme.Max.Translucent" parent="android:Theme.Translucent.NoTitleBar" />
+</resources>

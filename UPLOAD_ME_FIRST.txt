@@ -1,0 +1,18 @@
+HOW TO PUT MAX ON GITHUB AND GET THE APK
+
+1. Unzip this file on your PC.
+2. Open your MAX repo on github.com. Delete the old files first:
+   (easiest) open each old file/folder > trash icon > commit. Keep nothing from the old project.
+3. Click "Add file" > "Upload files". Drag in EVERYTHING inside the unzipped folder:
+   the "app" folder, build.gradle.kts, settings.gradle.kts, gradle.properties, .gitignore, README.md.
+   Commit.
+4. THE WORKFLOW (this is the step that failed before):
+   - Click "Add file" > "Create new file".
+   - In the name box type exactly:  .github/workflows/build.yml
+   - Open WORKFLOW_build.yml.txt from this zip, copy everything, paste it in. Commit.
+5. Open the "Actions" tab. A run called "Build MAX APK" starts. It takes 5-10 minutes.
+6. When it is green, open Releases > "MAX (latest)" and download MAX.apk to your phone.
+   (If Releases is empty: open the green run, scroll to "Artifacts", download "MAX-apk", unzip it.)
+7. Settings > Pages > "Unpublish site" so the old Pages runs stop.
+
+If the run goes red, open it, click the failed step, and copy the error text.

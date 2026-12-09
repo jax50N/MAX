@@ -1,0 +1,934 @@
+[
+ {
+  "type": "function",
+  "function": {
+   "name": "read_screen",
+   "description": "Read the visible text and buttons of the app on screen. Use to summarize or extract data (addresses, numbers, names).",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "look_at_screen",
+   "description": "Take a screenshot and answer a visual question about it (images, layouts, anything text can't capture).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "question": {
+      "type": "string",
+      "description": "What to find out"
+     }
+    },
+    "required": [
+     "question"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "tap_text",
+   "description": "Tap the on-screen element with this text or description (retries ~3s).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "Visible text or description"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "type_text",
+   "description": "Type text into the focused input field of the foreground app.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "Text to type"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "tap_xy",
+   "description": "Tap screen coordinates in pixels.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "x": {
+      "type": "number",
+      "description": "x"
+     },
+     "y": {
+      "type": "number",
+      "description": "y"
+     }
+    },
+    "required": [
+     "x",
+     "y"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "swipe",
+   "description": "Swipe between two points (scroll, swipe pages).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "x1": {
+      "type": "number",
+      "description": "x1"
+     },
+     "y1": {
+      "type": "number",
+      "description": "y1"
+     },
+     "x2": {
+      "type": "number",
+      "description": "x2"
+     },
+     "y2": {
+      "type": "number",
+      "description": "y2"
+     },
+     "duration_ms": {
+      "type": "integer",
+      "description": "default 300"
+     }
+    },
+    "required": [
+     "x1",
+     "y1",
+     "x2",
+     "y2"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "global_action",
+   "description": "Press a system button or action.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "back",
+       "home",
+       "recents",
+       "notifications",
+       "quick_settings",
+       "screenshot",
+       "lock_screen",
+       "power_menu"
+      ],
+      "description": ""
+     }
+    },
+    "required": [
+     "action"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_app",
+   "description": "Launch an installed app by name.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "App name"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_url",
+   "description": "Open a URL in the browser.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "url": {
+      "type": "string",
+      "description": "Full URL"
+     }
+    },
+    "required": [
+     "url"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "search_web",
+   "description": "Open a Google search in the browser.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "Search query"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_flashlight",
+   "description": "Turn the flashlight on or off.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "on": {
+      "type": "boolean",
+      "description": "true = on"
+     }
+    },
+    "required": [
+     "on"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "toggle_setting",
+   "description": "Turn Wi-Fi, Bluetooth, airplane mode, location or NFC on/off (opens the settings page and flips the switch via Accessibility).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "setting": {
+      "type": "string",
+      "enum": [
+       "wifi",
+       "bluetooth",
+       "airplane",
+       "location",
+       "nfc"
+      ],
+      "description": ""
+     },
+     "on": {
+      "type": "boolean",
+      "description": "true = on"
+     }
+    },
+    "required": [
+     "setting",
+     "on"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_settings_panel",
+   "description": "Open a system settings page.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "panel": {
+      "type": "string",
+      "enum": [
+       "wifi",
+       "bluetooth",
+       "internet",
+       "volume",
+       "nfc",
+       "display",
+       "location",
+       "airplane"
+      ],
+      "description": ""
+     }
+    },
+    "required": [
+     "panel"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_dnd",
+   "description": "Turn Do Not Disturb on or off.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "on": {
+      "type": "boolean",
+      "description": "true = on"
+     }
+    },
+    "required": [
+     "on"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_volume",
+   "description": "Set or nudge a volume.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "level": {
+      "type": "integer",
+      "description": "0-100"
+     },
+     "direction": {
+      "type": "string",
+      "enum": [
+       "up",
+       "down",
+       "mute"
+      ],
+      "description": ""
+     },
+     "stream": {
+      "type": "string",
+      "enum": [
+       "media",
+       "ring",
+       "alarm",
+       "notification"
+      ],
+      "description": "default media"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_brightness",
+   "description": "Set screen brightness percent.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "level": {
+      "type": "integer",
+      "description": "0-100"
+     }
+    },
+    "required": [
+     "level"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "battery_status",
+   "description": "Tell the battery level and charging state.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "tell_time",
+   "description": "Tell the current time and date.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "media_control",
+   "description": "Control whatever media is playing.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "action": {
+      "type": "string",
+      "enum": [
+       "play",
+       "pause",
+       "next",
+       "previous",
+       "stop",
+       "toggle"
+      ],
+      "description": ""
+     }
+    },
+    "required": [
+     "action"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "play_music",
+   "description": "Play a song/artist/playlist by voice search in a music app.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "What to play"
+     },
+     "app": {
+      "type": "string",
+      "description": "Optional app name e.g. Spotify, YouTube Music"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "call_phone",
+   "description": "Place a phone call right now to a contact name or a number.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Contact name or number"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "end_call",
+   "description": "Hang up the current call.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "answer_call",
+   "description": "Answer the ringing call.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "find_contact",
+   "description": "Look up a contact's phone number.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "Contact name"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "send_sms",
+   "description": "Send a text message (SMS). Only call after the user confirmed the text.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Contact name or number"
+     },
+     "message": {
+      "type": "string",
+      "description": "Message text"
+     }
+    },
+    "required": [
+     "target",
+     "message"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "send_whatsapp",
+   "description": "Open a WhatsApp chat with the message typed in. Set auto_send true only after the user confirmed sending.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Contact name or number"
+     },
+     "message": {
+      "type": "string",
+      "description": "Message text"
+     },
+     "auto_send": {
+      "type": "boolean",
+      "description": "press Send automatically"
+     }
+    },
+    "required": [
+     "target",
+     "message"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "open_whatsapp_chat",
+   "description": "Open an existing WhatsApp chat.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "target": {
+      "type": "string",
+      "description": "Contact name or number"
+     }
+    },
+    "required": [
+     "target"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "send_telegram",
+   "description": "Share text to Telegram, or open a username chat.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "message": {
+      "type": "string",
+      "description": "Message"
+     },
+     "username": {
+      "type": "string",
+      "description": "Telegram username (optional)"
+     }
+    },
+    "required": [
+     "message"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "send_email",
+   "description": "Open an email draft. Recipient may be an address or a contact name.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "to": {
+      "type": "string",
+      "description": "Address or contact name"
+     },
+     "subject": {
+      "type": "string",
+      "description": "Subject"
+     },
+     "body": {
+      "type": "string",
+      "description": "Body"
+     }
+    },
+    "required": [
+     "body"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "read_notifications",
+   "description": "Read recent notifications aloud-style (for triage and message reading).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "limit": {
+      "type": "integer",
+      "description": "default 8"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "reply_notification",
+   "description": "Reply inline to a notification by key (from read_notifications with keys=true).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "key": {
+      "type": "string",
+      "description": "Notification key"
+     },
+     "text": {
+      "type": "string",
+      "description": "Reply"
+     }
+    },
+    "required": [
+     "key",
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_alarm",
+   "description": "Set an alarm.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "hour": {
+      "type": "integer",
+      "description": "0-23"
+     },
+     "minute": {
+      "type": "integer",
+      "description": "0-59"
+     },
+     "label": {
+      "type": "string",
+      "description": "Label"
+     }
+    },
+    "required": [
+     "hour"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "set_timer",
+   "description": "Start a timer.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "seconds": {
+      "type": "integer",
+      "description": "Duration in seconds"
+     },
+     "label": {
+      "type": "string",
+      "description": "Label"
+     }
+    },
+    "required": [
+     "seconds"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "cancel_timer",
+   "description": "Dismiss the running timer.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "show_alarms",
+   "description": "Show the alarm list.",
+   "parameters": {
+    "type": "object",
+    "properties": {},
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "create_event",
+   "description": "Create a calendar event or reminder directly, with an alert.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "title": {
+      "type": "string",
+      "description": "Title"
+     },
+     "start": {
+      "type": "string",
+      "description": "Local ISO datetime e.g. 2026-12-08T09:00"
+     },
+     "end": {
+      "type": "string",
+      "description": "Local ISO datetime (optional)"
+     },
+     "location": {
+      "type": "string",
+      "description": "Optional"
+     },
+     "description": {
+      "type": "string",
+      "description": "Optional"
+     },
+     "reminder_minutes": {
+      "type": "integer",
+      "description": "Alert minutes before, default 10"
+     }
+    },
+    "required": [
+     "title",
+     "start"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "list_events",
+   "description": "List calendar events.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "day": {
+      "type": "string",
+      "description": "today, tomorrow or an ISO date; default today"
+     },
+     "days": {
+      "type": "integer",
+      "description": "How many days, default 1"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_weather",
+   "description": "Current weather and today's forecast. Empty location means here.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "location": {
+      "type": "string",
+      "description": "City name (optional)"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "get_news",
+   "description": "Top news headlines, optionally about a topic.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "topic": {
+      "type": "string",
+      "description": "Topic (optional)"
+     }
+    },
+    "required": []
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "lookup",
+   "description": "Look up a topic on Wikipedia for a factual summary.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "topic": {
+      "type": "string",
+      "description": "Topic"
+     }
+    },
+    "required": [
+     "topic"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "navigate",
+   "description": "Start navigation to a place.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "destination": {
+      "type": "string",
+      "description": "Address or place"
+     }
+    },
+    "required": [
+     "destination"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "nearby",
+   "description": "Show places nearby on the map (coffee, pharmacy, ATM...).",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "What to find"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "remember",
+   "description": "Save a fact or preference to long-term memory.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "text": {
+      "type": "string",
+      "description": "What to remember"
+     }
+    },
+    "required": [
+     "text"
+    ]
+   }
+  }
+ },
+ {
+  "type": "function",
+  "function": {
+   "name": "recall",
+   "description": "Search long-term memory.",
+   "parameters": {
+    "type": "object",
+    "properties": {
+     "query": {
+      "type": "string",
+      "description": "What to find"
+     }
+    },
+    "required": [
+     "query"
+    ]
+   }
+  }
+ }
+]
