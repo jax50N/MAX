@@ -22,6 +22,7 @@ class ButlerForegroundService : Service() {
     private lateinit var voice: SilentVoiceManager
     private lateinit var tts: ButlerTtsManager
     private var busy = false
+    private lateinit var wake: com.butler.ai.voice.WakeWord
     private var job: Job? = null
     private val history = mutableListOf<Pair<String, String>>()
     private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
@@ -48,6 +49,9 @@ class ButlerForegroundService : Service() {
         }
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("proactive", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ProactiveWorker>(1, TimeUnit.HOURS).build())
+        wake = com.butler.ai.voice.WakeWord(this) { if (!busy) listen() }
+        orb.onState = { if (it == OrbState.IDLE) wake.start() else wake.stop() }
+        wake.start()
         instance = this
     }
 
@@ -90,6 +94,7 @@ class ButlerForegroundService : Service() {
     }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
+        wake.stop()
         instance = null; scope.cancel(); voice.destroy(); tts.destroy(); orb.hide()
         super.onDestroy()
     }
