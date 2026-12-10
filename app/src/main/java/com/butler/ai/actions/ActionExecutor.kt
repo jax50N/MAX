@@ -46,6 +46,22 @@ class ActionExecutor(private val context: Context) {
                     ButlerAccessibilityService.arm(text)
                     start(Intent(Intent.ACTION_VIEW, Uri.parse("https://api.whatsapp.com/send?phone=$n&text=${Uri.encode(text)}")))
                 }
+                "set_timer" -> start(Intent(AlarmClock.ACTION_SET_TIMER)
+                    .putExtra(AlarmClock.EXTRA_LENGTH, num("seconds") ?: return "For how long?")
+                    .putExtra(AlarmClock.EXTRA_SKIP_UI, true))
+                "web_search", "navigate" -> {
+                    val q = str(if (action.type == "navigate") "destination" else "query")
+                    if (q.isBlank() || PrivacyGuard.isSensitive(q)) return "I would rather not look that up."
+                    val base = if (action.type == "navigate") "google.navigation:q=" else "https://www.google.com/search?q="
+                    start(Intent(Intent.ACTION_VIEW, Uri.parse(base + Uri.encode(q))))
+                }
+                "flashlight" -> {
+                    val camera = context.getSystemService(android.hardware.camera2.CameraManager::class.java)
+                    val id = camera.cameraIdList.first {
+                        camera.getCameraCharacteristics(it).get(android.hardware.camera2.CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
+                    }
+                    camera.setTorchMode(id, str("on") == "true")
+                }
                 "set_reminder" -> {
                     val delay = num("delayMinutes")
                     if (delay != null) WorkManager.getInstance(context).enqueue(OneTimeWorkRequestBuilder<ReminderWorker>()

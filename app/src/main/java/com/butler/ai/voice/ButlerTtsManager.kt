@@ -7,7 +7,7 @@ import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 
-class ButlerTtsManager(context: Context, private val onDone: () -> Unit) {
+class ButlerTtsManager(private val context: Context, private val onDone: () -> Unit) {
     private val main = Handler(Looper.getMainLooper())
     private var ready = false
     private val tts: TextToSpeech = TextToSpeech(context) { ready = it == TextToSpeech.SUCCESS }
@@ -22,7 +22,8 @@ class ButlerTtsManager(context: Context, private val onDone: () -> Unit) {
     }
     fun speak(text: String) {
         if (!ready) return onDone()
-        tts.language = if (text.any { it in '\u0D00'..'\u0D7F' }) Locale("ml", "IN") else Locale.UK
+        val result = tts.setLanguage(if (text.any { it in '\u0D00'..'\u0D7F' }) Locale("ml", "IN") else Locale.UK)
+        if (result < 0) android.widget.Toast.makeText(context, "Voice data missing for this language", android.widget.Toast.LENGTH_LONG).show()
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "butler") != TextToSpeech.SUCCESS) onDone()
     }
     fun stop() { tts.stop() }

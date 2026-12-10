@@ -22,6 +22,9 @@ class ButlerForegroundService : Service() {
     private lateinit var voice: SilentVoiceManager
     private lateinit var tts: ButlerTtsManager
     private var busy = false
+    private var job: Job? = null
+    private val history = mutableListOf<Pair<String, String>>()
+    private fun toast(text: String) = android.widget.Toast.makeText(this, text, android.widget.Toast.LENGTH_LONG).show()
 
     override fun onCreate() {
         super.onCreate()
@@ -31,10 +34,15 @@ class ButlerForegroundService : Service() {
             .setSmallIcon(android.R.drawable.ic_btn_speak_now).build()
         if (Build.VERSION.SDK_INT >= 30) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, note)
-        tts = ButlerTtsManager(this) { busy = false; orb.set(OrbState.IDLE) }
-        voice = SilentVoiceManager(this, { heard -> handle(heard, false) }, { busy = false; orb.set(OrbState.IDLE) })
+        tts = ButlerTtsManager(this) {
+            busy = false; orb.set(OrbState.IDLE)
+            // Listen again after a clarifying question.
+            if (history.lastOrNull()?.second?.trimEnd()?.endsWith("?") == true) listen()
+        }
+        voice = SilentVoiceManager(this, { heard -> handle(heard, false) }, { why -> busy = false; orb.set(OrbState.IDLE); toast(why) })
         orb = FloatingOrbManager(this) {
-            if (!busy) { busy = true; tts.stop(); orb.set(OrbState.LISTENING); voice.listen() }
+            if (busy) { job?.cancel(); voice.cancel(); tts.stop(); history.clear(); busy = false; orb.set(OrbState.IDLE) }
+            else listen()
         }
         orb.show()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("proactive", ExistingPeriodicWorkPolicy.KEEP,
@@ -42,24 +50,31 @@ class ButlerForegroundService : Service() {
         instance = this
     }
 
+    private fun listen() { busy = true; tts.stop(); orb.set(OrbState.LISTENING); voice.listen() }
+
     fun onEvent(event: String) { scope.launch { if (!busy) { busy = true; handle("EVENT: $event", true) } } }
 
     private fun handle(input: String, isEvent: Boolean) {
         if (!isEvent && PrivacyGuard.isSensitive(input)) return say("I do not handle sensitive matters.")
         orb.set(OrbState.PROCESSING)
-        scope.launch {
+        job = scope.launch {
             try {
                 val provider = DeviceContextProvider(this@ButlerForegroundService)
                 val (contacts, apps) = withContext(Dispatchers.IO) { provider.contacts() to provider.apps() }
                 val reply = ButlerLlmClient(this@ButlerForegroundService)
-                    .ask(ButlerPromptBuilder.system(contacts, apps), input)
+                    .ask(ButlerPromptBuilder.system(contacts, apps), input, if (isEvent) emptyList() else history.toList())
                 // Events may speak but never act.
                 val error = if (isEvent) null else reply.action?.let {
                     ActionExecutor(this@ButlerForegroundService).execute(it, contacts, apps)
                 }
+                if (!isEvent) {
+                    history += "user" to input
+                    history += "assistant" to (error ?: reply.spoken_reply.orEmpty())
+                    while (history.size > 6) history.removeAt(0)
+                }
                 say(error ?: reply.spoken_reply.orEmpty())
             } catch (e: CancellationException) { throw e
-            } catch (e: Exception) { say(if (isEvent) "" else "I am afraid I could not reach my services.") }
+            } catch (e: Exception) { if (!isEvent) toast(e.message ?: e.javaClass.simpleName); say(if (isEvent) "" else "I am afraid I could not reach my services.") }
         }
     }
 
