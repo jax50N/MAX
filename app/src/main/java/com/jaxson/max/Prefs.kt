@@ -29,6 +29,10 @@ class Prefs(context: Context) {
         get() = sp.getBoolean("confirm2", false)
         set(v) { sp.edit().putBoolean("confirm2", v).apply() }
 
+    var shareLists: Boolean
+        get() = sp.getBoolean("shareLists", true)
+        set(v) { sp.edit().putBoolean("shareLists", v).apply() }
+
     var persona: String
         get() = sp.getString("persona", null)?.takeIf { it.isNotBlank() } ?: Persona.DEFAULT_PERSONA
         set(v) { sp.edit().putString("persona", v).apply() }

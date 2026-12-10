@@ -49,6 +49,7 @@ class MaxService : Service(), WakeListener.Callback {
 
     @Volatile private var busy = false
     @Volatile private var pending: List<JSONObject>? = null
+    @Volatile private var askedQuestion: String? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -120,6 +121,7 @@ class MaxService : Service(), WakeListener.Callback {
     override fun onCommand(text: String?) {
         if (text.isNullOrBlank()) {
             pending = null
+            askedQuestion = null
             backToIdle()
             return
         }
@@ -185,7 +187,9 @@ class MaxService : Service(), WakeListener.Callback {
                 return
             }
         }
-        think(t)
+        val aq = askedQuestion
+        askedQuestion = null
+        think(if (aq != null) "You asked the user: \"" + aq + "\" Their answer: " + t else t)
     }
 
     private fun think(first: String) {
@@ -228,7 +232,7 @@ class MaxService : Service(), WakeListener.Callback {
         val out = ArrayList<ActionResult>()
         for (a in list) {
             val r = actions.run(a)
-            out.add(ActionResult(r.ok, a.optString("type") + ": " + r.text))
+            out.add(ActionResult(r.ok, a.optString("type") + ": " + r.text, r.question))
             Thread.sleep(700)
         }
         return out
@@ -275,6 +279,14 @@ class MaxService : Service(), WakeListener.Callback {
 
             val results = runActions(r.actions)
             if (!r.cont) {
+                val q = results.firstOrNull { it.question != null }?.question
+                if (q != null) {
+                    askedQuestion = q
+                    main.post { orb.say(q, 8000) }
+                    speakBlocking(q)
+                    main.post { endTurn(true) }
+                    return
+                }
                 val failed = results.firstOrNull { !it.ok }
                 if (failed != null) speakBlocking("Hmm. " + failed.text)
                 main.post { endTurn(r.followup && failed == null) }
@@ -305,6 +317,13 @@ class MaxService : Service(), WakeListener.Callback {
         worker.execute {
             try {
                 val results = runActions(plan)
+                val q = results.firstOrNull { it.question != null }?.question
+                if (q != null) {
+                    askedQuestion = q
+                    speakBlocking(q)
+                    main.post { endTurn(true) }
+                    return@execute
+                }
                 val failed = results.firstOrNull { !it.ok }
                 speakBlocking(if (failed != null) "Hmm. " + failed.text else DONE.random())
                 main.post { backToIdle() }

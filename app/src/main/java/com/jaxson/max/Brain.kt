@@ -112,6 +112,9 @@ class Brain(private val ctx: Context) {
         val battery = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
         val nowStr = SimpleDateFormat("EEEE d MMMM yyyy, HH:mm", Locale.ENGLISH).format(Date())
         val fg = MaxAccessibilityService.instance?.foregroundPackage()
-        return Persona.system(prefs, nowStr, battery, fg, prefs.notes())
+        val share = prefs.shareLists
+        val contacts = if (share) Contacts.names(ctx, 500) else emptyList()
+        val apps = if (share) Apps.labels(ctx, 300) else emptyList()
+        return Persona.system(prefs, nowStr, battery, fg, prefs.notes(), contacts, apps)
     }
 }

@@ -11,6 +11,7 @@ Voice-first personal AI for Android. Say **"Max"**, talk, he answers out loud an
 - Calls and messages go out instantly. Optional switch in the app to ask first.
 - Can hang up and answer calls ("Max, end the call")
 - Refuses to touch banking / payment / password apps
+- Sees your whole contact book and app list. Similar names? Max asks "Which one: Rahul Kumar or Rahul Nair?" and you answer.
 - Remembers notes ("Max, remember my locker code is...")
 - Android 8.0+ (API 26+)
 
@@ -68,6 +69,10 @@ mic -> WakeListener ("Max") -> Gemini (JSON reply) -> Speaker (TTS)
 - Model: change the model name in the app if Google renames it.
 - New action: add a case in `Actions.exec` and describe it in `Persona.RULES`.
 - Before making the repo public, clear the "About you" text in the app defaults (`Persona.DEFAULT_ABOUT`).
+
+## Privacy note
+
+Contact **names** and app names go to Gemini with every request so Max can pick the right one. Phone numbers never leave the phone. Turn this off with the switch in the app (Max then matches names on-device only).
 
 ## Honest limits
 

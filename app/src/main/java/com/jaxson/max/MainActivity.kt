@@ -32,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var aboutEt: EditText
     private lateinit var personaEt: EditText
     private lateinit var confirmSw: Switch
+    private lateinit var shareSw: Switch
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
 
@@ -137,6 +138,13 @@ class MainActivity : Activity() {
         confirmSw.setPadding(0, dp(12), 0, dp(12))
         col.addView(confirmSw)
 
+        shareSw = Switch(this)
+        shareSw.text = "Let Max see contact names and app list (sent to Gemini, never numbers)"
+        shareSw.setTextColor(Color.WHITE)
+        shareSw.isChecked = prefs.shareLists
+        shareSw.setPadding(0, dp(8), 0, dp(12))
+        col.addView(shareSw)
+
         col.addView(button("Save") { save(); toast("Saved") })
         col.addView(button("START MAX") { startMax() })
         col.addView(button("Stop Max") {
@@ -168,6 +176,7 @@ class MainActivity : Activity() {
         prefs.aboutMe = aboutEt.text.toString()
         prefs.persona = personaEt.text.toString()
         prefs.confirmSensitive = confirmSw.isChecked
+        prefs.shareLists = shareSw.isChecked
     }
 
     private fun askPermissions() {

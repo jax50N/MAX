@@ -17,7 +17,7 @@ import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import org.json.JSONObject
 
-data class ActionResult(val ok: Boolean, val text: String)
+data class ActionResult(val ok: Boolean, val text: String, val question: String? = null)
 
 /** Everything Max can physically do on the phone. */
 class Actions(private val ctx: Context, private val prefs: Prefs) {
@@ -132,43 +132,35 @@ class Actions(private val ctx: Context, private val prefs: Prefs) {
         false
     }
 
-    private fun findApp(name: String): String? {
-        val pm = ctx.packageManager
-        val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-        val q = name.lowercase().trim()
-        if (q.isEmpty()) return null
-        var best: String? = null
-        var bestScore = 0
-        for (ri in pm.queryIntentActivities(main, 0)) {
-            val label = ri.loadLabel(pm).toString().lowercase()
-            val score = when {
-                label == q -> 100
-                label.startsWith(q) -> 80
-                label.contains(q) -> 60
-                label.length > 2 && q.contains(label) -> 40
-                else -> 0
-            }
-            if (score > bestScore) {
-                bestScore = score
-                best = ri.activityInfo.packageName
-            }
-        }
-        return best
+    private fun openApp(name: String): ActionResult {
+        val app = Apps.find(ctx, name) ?: return bad("no app named " + name)
+        val i = ctx.packageManager.getLaunchIntentForPackage(app.pkg) ?: return bad("cannot launch " + app.label)
+        start(i)
+        return ok("opened " + app.label)
     }
 
-    private fun openApp(name: String): ActionResult {
-        val pkg = findApp(name) ?: return bad("no app named " + name)
-        val i = ctx.packageManager.getLaunchIntentForPackage(pkg) ?: return bad("cannot launch " + name)
-        start(i)
-        return ok("opened " + name)
+    private fun joinOr(l: List<String>): String =
+        if (l.size <= 1) l.joinToString("") else l.dropLast(1).joinToString(", ") + " or " + l.last()
+
+    private fun target(who: String): Pair<Contacts.Resolve.Found?, ActionResult?> {
+        return when (val r = Contacts.resolve(ctx, who)) {
+            is Contacts.Resolve.Found -> Pair(r, null)
+            is Contacts.Resolve.Ambiguous -> Pair(
+                null,
+                ActionResult(false, "several contacts match " + who + ": " + r.options.joinToString(", "), "Which one: " + joinOr(r.options) + "?")
+            )
+            is Contacts.Resolve.None -> Pair(null, bad("no contact named " + who))
+        }
     }
 
     private fun call(who: String): ActionResult {
-        val num = Contacts.findNumber(ctx, who) ?: return bad("no number for " + who)
+        val (t, err) = target(who)
+        if (t == null) return err ?: bad("no contact named " + who)
+        val num = t.number
         val granted = ctx.checkSelfPermission(Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val action = if (granted) Intent.ACTION_CALL else Intent.ACTION_DIAL
         start(Intent(action, Uri.parse("tel:" + Uri.encode(num))))
-        return ok(if (granted) "calling " + who else "opened dialer for " + who)
+        return ok(if (granted) "calling " + t.name else "opened dialer for " + t.name)
     }
 
     @Suppress("DEPRECATION")
@@ -177,25 +169,28 @@ class Actions(private val ctx: Context, private val prefs: Prefs) {
 
     private fun sms(who: String, text: String): ActionResult {
         if (text.isBlank()) return bad("empty message")
-        val num = Contacts.findNumber(ctx, who) ?: return bad("no number for " + who)
+        val (t, err) = target(who)
+        if (t == null) return err ?: bad("no contact named " + who)
+        val num = t.number
         if (ctx.checkSelfPermission(Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             return bad("SMS permission missing")
         }
         val sm = smsManager()
         sm.sendMultipartTextMessage(num, null, sm.divideMessage(text), null, null)
-        return ok("sms sent to " + who)
+        return ok("sms sent to " + t.name)
     }
 
     private fun whatsapp(who: String, text: String): ActionResult {
-        val raw = Contacts.findNumber(ctx, who) ?: return bad("no number for " + who)
-        val digits = Contacts.waDigits(raw, prefs.countryCode)
+        val (t, err) = target(who)
+        if (t == null) return err ?: bad("no contact named " + who)
+        val digits = Contacts.waDigits(t.number, prefs.countryCode)
         val pkg = listOf("com.whatsapp", "com.whatsapp.w4b").firstOrNull { installed(it) }
             ?: return bad("WhatsApp is not installed")
         val uri = Uri.parse("https://wa.me/" + digits + "?text=" + Uri.encode(text))
         start(Intent(Intent.ACTION_VIEW, uri).setPackage(pkg))
-        if (text.isBlank()) return ok("opened chat with " + who)
+        if (text.isBlank()) return ok("opened chat with " + t.name)
         val svc = MaxAccessibilityService.instance ?: return bad("chat opened but Accessibility is off so I could not press send")
-        return if (svc.clickSend(pkg, 10000)) ok("whatsapp sent to " + who) else bad("chat opened but could not find the send button")
+        return if (svc.clickSend(pkg, 10000)) ok("whatsapp sent to " + t.name) else bad("chat opened but could not find the send button")
     }
 
     @Suppress("DEPRECATION")

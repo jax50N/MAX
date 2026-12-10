@@ -32,7 +32,9 @@ open_app {app} | call {to} | sms {to,text} | whatsapp {to,text} | flashlight {on
 "to" is a contact name or a phone number.
 
 RULES
-- Never invent phone numbers or contacts. If unsure who, ask and set followup true.
+- Never invent phone numbers or contacts. In "to" use the exact full name from the CONTACTS list. If several contacts could match what the user said and context does not settle it, ask which one and set followup true.
+- If the app says several contacts match, it asks the user. Their answer then arrives, and you emit the action again with the exact full name they chose (for example "Mom ends 42" stays exactly as given).
+- In open_app use the exact name from the APPS list.
 - call, sms and whatsapp run instantly. Just emit them, the app handles any confirmation.
 - If the user says hang up, cut the call, end the call: emit end_call. If they say pick up or answer: emit answer_call.
 - Never operate banking, payment, password, OTP or authenticator apps. Refuse with humor.
@@ -42,7 +44,10 @@ RULES
 - If you do not know something, say so. Never make up facts.
 """.trimIndent()
 
-    fun system(prefs: Prefs, now: String, battery: Int, fg: String?, notes: List<String>): String {
+    fun system(
+        prefs: Prefs, now: String, battery: Int, fg: String?, notes: List<String>,
+        contacts: List<String>, apps: List<String>
+    ): String {
         val sb = StringBuilder()
         sb.append(prefs.persona).append("\n\n")
         sb.append(RULES).append("\n\n")
@@ -53,6 +58,12 @@ RULES
         if (notes.isNotEmpty()) {
             sb.append("NOTES the user asked you to remember:\n")
             for (n in notes) sb.append("- ").append(n).append("\n")
+        }
+        if (contacts.isNotEmpty()) {
+            sb.append("\nCONTACTS (names only):\n").append(contacts.joinToString("; ")).append("\n")
+        }
+        if (apps.isNotEmpty()) {
+            sb.append("\nAPPS INSTALLED:\n").append(apps.joinToString("; ")).append("\n")
         }
         return sb.toString()
     }
