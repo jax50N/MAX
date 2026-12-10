@@ -14,7 +14,11 @@ data class Action(val type: String? = "no_action", val params: Map<String, Any>?
 data class Reply(val spoken_reply: String? = "", val action: Action? = null)
 
 class ButlerLlmClient(private val context: Context) {
-    private val http = OkHttpClient.Builder().callTimeout(30, java.util.concurrent.TimeUnit.SECONDS).build()
+       private val http = OkHttpClient.Builder()
+        .connectTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(60, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
     private val gson = Gson()
 
     suspend fun ask(system: String, user: String, history: List<Pair<String, String>> = emptyList()): Reply = withContext(Dispatchers.IO) {
