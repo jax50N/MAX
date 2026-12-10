@@ -13,9 +13,13 @@
     <intent><action android:name="android.speech.RecognitionService"/></intent>
     <intent><action android:name="android.intent.action.TTS_SERVICE"/></intent>
   </queries>
-  <application android:name=".ButlerApp" android:label="Butler" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault">
+  <application android:name=".ButlerApp" android:label="MAX" android:allowBackup="false" android:theme="@android:style/Theme.DeviceDefault">
     <activity android:name=".MainActivity" android:exported="true">
       <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+    <activity android:name=".SummonActivity" android:exported="true" android:excludeFromRecents="true" android:taskAffinity="" android:theme="@android:style/Theme.Translucent.NoTitleBar">
+      <intent-filter><action android:name="android.intent.action.ASSIST"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
+      <intent-filter><action android:name="android.intent.action.VOICE_COMMAND"/><category android:name="android.intent.category.DEFAULT"/></intent-filter>
     </activity>
     <service android:name=".service.ButlerForegroundService" android:exported="false" android:foregroundServiceType="microphone"/>
     <service android:name=".service.ButlerAccessibilityService" android:exported="false" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

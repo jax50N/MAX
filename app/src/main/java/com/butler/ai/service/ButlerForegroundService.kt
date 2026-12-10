@@ -30,7 +30,9 @@ class ButlerForegroundService : Service() {
         super.onCreate()
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("butler", "Butler", NotificationManager.IMPORTANCE_LOW))
-        val note = Notification.Builder(this, "butler").setContentTitle("Butler is at your service")
+        val note = Notification.Builder(this, "butler").setContentTitle("MAX is standing by")
+            .addAction(Notification.Action.Builder(null, "Summon MAX", PendingIntent.getActivity(this, 0,
+                Intent(this, com.butler.ai.SummonActivity::class.java), PendingIntent.FLAG_IMMUTABLE)).build())
             .setSmallIcon(android.R.drawable.ic_btn_speak_now).build()
         if (Build.VERSION.SDK_INT >= 30) startForeground(1, note, ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE)
         else startForeground(1, note)
@@ -44,7 +46,6 @@ class ButlerForegroundService : Service() {
             if (busy) { job?.cancel(); voice.cancel(); tts.stop(); history.clear(); busy = false; orb.set(OrbState.IDLE) }
             else listen()
         }
-        orb.show()
         WorkManager.getInstance(this).enqueueUniquePeriodicWork("proactive", ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ProactiveWorker>(1, TimeUnit.HOURS).build())
         instance = this
@@ -79,10 +80,14 @@ class ButlerForegroundService : Service() {
     }
 
     private fun say(text: String) {
+        voice.restoreNow()
         if (text.isBlank()) { busy = false; orb.set(OrbState.IDLE) } else { orb.set(OrbState.SPEAKING); tts.speak(text) }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int) = START_NOT_STICKY
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == "summon" && !busy) listen()
+        return START_NOT_STICKY
+    }
     override fun onBind(intent: Intent?): IBinder? = null
     override fun onDestroy() {
         instance = null; scope.cancel(); voice.destroy(); tts.destroy(); orb.hide()

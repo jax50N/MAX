@@ -26,11 +26,16 @@ class ButlerLlmClient(private val context: Context) {
             .url(p.getString("url", "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")!!)
             .header("Authorization", "Bearer ${p.getString("key", "")}")
             .post(body.toRequestBody("application/json".toMediaType())).build()
-        http.newCall(request).execute().use {
+        var response = http.newCall(request).execute()
+        if (response.code == 429 || response.code >= 500) {
+            response.close(); Thread.sleep(2000); response = http.newCall(request).execute()
+        }
+        response.use {
             check(it.isSuccessful) { "HTTP ${it.code}: ${it.body?.string()?.take(200)}" }
             val text = JsonParser.parseString(it.body!!.string()).asJsonObject["choices"].asJsonArray[0]
                 .asJsonObject["message"].asJsonObject["content"].asString
-            gson.fromJson(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1), Reply::class.java)
+            runCatching { gson.fromJson(text.substring(text.indexOf('{'), text.lastIndexOf('}') + 1), Reply::class.java)!! }
+                .getOrElse { Reply(text.take(300)) }
         }
     }
 }

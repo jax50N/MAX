@@ -60,7 +60,7 @@ class MainActivity : Activity() {
         }
         fun mark(ok: Boolean) = if (ok) "✓" else "○"
         fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
-        label("Butler", 32f, gold)
+        label("MAX", 32f, gold)
         val crash = File(filesDir, "crash.txt")
         if (crash.exists()) {
             val report = crash.readText()
@@ -106,19 +106,31 @@ class MainActivity : Activity() {
         button("${mark(granted(RECORD_AUDIO) && granted(READ_CONTACTS) && granted(CALL_PHONE))} Microphone, contacts, phone") {
             requestPermissions(arrayOf(RECORD_AUDIO, READ_CONTACTS, CALL_PHONE, POST_NOTIFICATIONS), 1)
         }
-        button("${mark(Settings.canDrawOverlays(this))} Floating orb") {
+        button("${mark(Settings.canDrawOverlays(this))} Show MAX over other apps") {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
         button("Notification access (optional)") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         button("WhatsApp auto-send (optional)") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Make MAX the default assistant") { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
         label("3. Service", 18f, gold)
-        button("Start Butler") {
+        button("Start MAX") {
             if (granted(RECORD_AUDIO) && Settings.canDrawOverlays(this)) {
                 try { startForegroundService(Intent(this, ButlerForegroundService::class.java)) }
                 catch (e: Exception) { Toast.makeText(this, e.message, Toast.LENGTH_LONG).show() }
-            } else Toast.makeText(this, "Grant microphone and floating orb first", Toast.LENGTH_LONG).show()
+            } else Toast.makeText(this, "Grant microphone and display permissions first", Toast.LENGTH_LONG).show()
         }
-        button("Stop Butler") { stopService(Intent(this, ButlerForegroundService::class.java)) }
+        button("Stop MAX") { stopService(Intent(this, ButlerForegroundService::class.java)) }
         setContentView(ScrollView(this).apply { setBackgroundColor(Color.parseColor("#0E131C")); addView(root) })
+    }
+}
+
+/** Called by the assistant gesture or the notification button. */
+class SummonActivity : Activity() {
+    override fun onResume() {
+        super.onResume()
+        if (checkSelfPermission(RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && Settings.canDrawOverlays(this))
+            startForegroundService(Intent(this, ButlerForegroundService::class.java).setAction("summon"))
+        else startActivity(Intent(this, MainActivity::class.java))
+        finish()
     }
 }

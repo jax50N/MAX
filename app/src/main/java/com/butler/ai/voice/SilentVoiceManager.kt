@@ -9,19 +9,21 @@ import android.speech.*
 class SilentVoiceManager(private val context: Context, private val onText: (String) -> Unit, private val onFail: (String) -> Unit) {
     private val audio = context.getSystemService(AudioManager::class.java)
     private val main = Handler(Looper.getMainLooper())
-    private var saved: Int? = null
     private var recognizer: SpeechRecognizer? = null
+    private val muted = mutableSetOf<Int>()
     private val restore = Runnable {
-        saved?.let { runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, it, 0) } }
-        saved = null
+        muted.forEach { runCatching { audio.adjustStreamVolume(it, AudioManager.ADJUST_UNMUTE, 0) } }
+        muted.clear()
     }
-
+    // Stays muted for the whole listening session, covering both start and stop tones.
     private fun mute() {
         main.removeCallbacks(restore)
-        if (saved == null) saved = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-        runCatching { audio.setStreamVolume(AudioManager.STREAM_MUSIC, 0, AudioManager.FLAG_REMOVE_SOUND_AND_VIBRATE) }
+        listOf(AudioManager.STREAM_MUSIC, AudioManager.STREAM_SYSTEM, AudioManager.STREAM_NOTIFICATION).forEach {
+            if (!audio.isStreamMute(it)) runCatching { audio.adjustStreamVolume(it, AudioManager.ADJUST_MUTE, 0); muted += it }
+        }
     }
-    private fun unmute() { main.postDelayed(restore, 350) }
+    private fun unmute() { main.postDelayed(restore, 600) }
+    fun restoreNow() { main.removeCallbacks(restore); restore.run() }
 
     fun listen() {
         recognizer?.destroy()
@@ -36,8 +38,8 @@ class SilentVoiceManager(private val context: Context, private val onText: (Stri
             .putStringArrayListExtra(RecognizerIntent.EXTRA_LANGUAGE_SWITCH_ALLOWED_LANGUAGES, arrayListOf("ml-IN", "en-IN"))
         recognizer = SpeechRecognizer.createSpeechRecognizer(context).apply {
             setRecognitionListener(object : RecognitionListener {
-                override fun onReadyForSpeech(params: Bundle?) = unmute()
-                override fun onEndOfSpeech() = mute()
+                override fun onReadyForSpeech(params: Bundle?) {}
+                override fun onEndOfSpeech() {}
                 override fun onResults(results: Bundle?) {
                     unmute()
                     results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.let(onText) ?: onFail("I heard nothing.")

@@ -1,4 +1,5 @@
-# British Butler AI
+# MAX
+Summon with the assistant gesture (after making MAX the default assistant) or the notification button. No wake word.
 Voice-first Android assistant (Malayalam and English). No chat UI.
 
 ## Build

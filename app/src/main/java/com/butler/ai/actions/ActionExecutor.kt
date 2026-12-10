@@ -28,13 +28,18 @@ class ActionExecutor(private val context: Context) {
         val p = action.params.orEmpty()
         fun str(k: String) = p[k]?.toString().orEmpty()
         fun num(k: String) = (p[k] as? Number)?.toInt() ?: str(k).toIntOrNull()
-        fun number(): String? = contacts.filter { it.name.equals(str("contactName"), true) }
-            .distinctBy { it.number.takeLast(10) }.singleOrNull()?.number
+        fun number(): String? {
+            val wanted = str("contactName").trim()
+            if (wanted.isEmpty()) return null
+            val found = contacts.filter { it.name.trim().equals(wanted, true) }
+                .ifEmpty { contacts.filter { it.name.contains(wanted, true) } }
+            return found.distinctBy { it.number.takeLast(10) }.singleOrNull()?.number
+        }
         val unclear = "I could not settle on a single number for that contact."
         try {
             when (action.type) {
                 "open_app" -> {
-                    val app = apps.find { it.packageName == str("packageName") } ?: return "I cannot open that application."
+                    val app = apps.find { it.packageName == str("packageName") || it.appName.equals(str("packageName"), true) } ?: return "I cannot open that application."
                     start(context.packageManager.getLaunchIntentForPackage(app.packageName)!!)
                 }
                 "make_call" -> start(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number() ?: return unclear, null)))
@@ -73,7 +78,7 @@ class ActionExecutor(private val context: Context) {
                         .putExtra(AlarmClock.EXTRA_MESSAGE, str("message")).putExtra(AlarmClock.EXTRA_SKIP_UI, true))
                 }
             }
-        } catch (e: Exception) { return "I am afraid that did not work." }
+        } catch (e: Exception) { return "That did not work. ${e.javaClass.simpleName}" }
         return null
     }
     private fun start(i: Intent) = context.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
