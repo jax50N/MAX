@@ -53,7 +53,10 @@ class FloatingOrbManager(private val context: Context, private val onTap: () -> 
     private var view: DotSphere? = null
 
     /** IDLE removes MAX from the screen; any other state shows it. */
+        var onState: (OrbState) -> Unit = {}
+
     fun set(state: OrbState) {
+        onState(state)
         if (state == OrbState.IDLE) return hide()
         view?.let { it.state = state; return }
         val size = (260 * context.resources.displayMetrics.density).toInt()
