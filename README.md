@@ -2,13 +2,14 @@
 
 Voice-first personal AI for Android. Say **"Max"**, talk, he answers out loud and does things on your phone.
 
-- Wake word: "Max" (works with "Hey Max, call Mom")
+- Wake word: "Max". Say it, feel a small buzz, then speak. Offline detection (Vosk), no mic beeps.
 - Talks back (Android TTS), has a personality you can edit
 - Brain: Google Gemini (free key)
 - Actions: open apps, call, SMS, WhatsApp (auto-presses send), flashlight, alarms, timers, volume, links, maps, settings, camera
 - Screen control via Accessibility: reads screen, taps, types, scrolls, back/home. Multi-step tasks inside apps.
-- Floating orb with a face: idle, listening, thinking, working, happy, sad, confused
-- Asks "should I go?" before every call or message (switchable)
+- Floating glowing orb. Colour shows mood: cyan idle, green listening, purple thinking, amber working
+- Calls and messages go out instantly. Optional switch in the app to ask first.
+- Can hang up and answer calls ("Max, end the call")
 - Refuses to touch banking / payment / password apps
 - Remembers notes ("Max, remember my locker code is...")
 - Android 8.0+ (API 26+)
@@ -70,7 +71,8 @@ mic -> WakeListener ("Max") -> Gemini (JSON reply) -> Speaker (TTS)
 
 ## Honest limits
 
-- Wake word uses the phone speech recognizer in a loop. Works, but costs battery and the mic indicator stays on.
+- First start downloads a 40 MB offline model for the wake word (once). If that fails, Max falls back to the beeping Google recognizer.
+- The mic indicator stays on while Max listens. Command listening mutes media for a few seconds to hide the Google beep.
 - WhatsApp has no official send API. Max opens the chat with your text, then presses Send through Accessibility. A big WhatsApp update can break it.
 - Android 14+ stops apps from starting from the background. Start Max from the app, keep the orb allowed.
 - Play Store rejects most Accessibility AI apps. This is a sideload project.

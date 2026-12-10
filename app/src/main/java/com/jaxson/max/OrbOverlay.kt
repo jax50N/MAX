@@ -27,7 +27,7 @@ class OrbOverlay(
     private val wm = ctx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val main = Handler(Looper.getMainLooper())
     private val dp = ctx.resources.displayMetrics.density
-    private val size = (72 * dp).toInt()
+    private val size = (64 * dp).toInt()
     private val orb = OrbView(ctx)
     private val caption = TextView(ctx)
     private var orbLp: WindowManager.LayoutParams? = null

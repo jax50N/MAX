@@ -13,6 +13,7 @@ import android.os.Build
 import android.provider.AlarmClock
 import android.provider.MediaStore
 import android.provider.Settings
+import android.telecom.TelecomManager
 import android.telephony.SmsManager
 import org.json.JSONObject
 
@@ -88,6 +89,8 @@ class Actions(private val ctx: Context, private val prefs: Prefs) {
             if (s.scroll(a.optString("dir") != "up")) ok("scrolled") else bad("could not scroll")
         }
         "read_screen" -> withScreen { _ -> ok("screen read") }
+        "end_call" -> endCall()
+        "answer_call" -> answerCall()
         "back" -> global(AccessibilityService.GLOBAL_ACTION_BACK)
         "home" -> global(AccessibilityService.GLOBAL_ACTION_HOME)
         "recents" -> global(AccessibilityService.GLOBAL_ACTION_RECENTS)
@@ -193,6 +196,35 @@ class Actions(private val ctx: Context, private val prefs: Prefs) {
         if (text.isBlank()) return ok("opened chat with " + who)
         val svc = MaxAccessibilityService.instance ?: return bad("chat opened but Accessibility is off so I could not press send")
         return if (svc.clickSend(pkg, 10000)) ok("whatsapp sent to " + who) else bad("chat opened but could not find the send button")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun endCall(): ActionResult {
+        if (Build.VERSION.SDK_INT >= 28 &&
+            ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            if (tm.endCall()) return ok("call ended")
+        }
+        val svc = MaxAccessibilityService.instance
+        if (svc != null) {
+            for (label in listOf("End call", "Hang up", "Decline", "Reject")) {
+                if (svc.clickText(label)) return ok("call ended")
+            }
+        }
+        return bad("could not end the call")
+    }
+
+    @Suppress("DEPRECATION")
+    private fun answerCall(): ActionResult {
+        if (ctx.checkSelfPermission(Manifest.permission.ANSWER_PHONE_CALLS) == PackageManager.PERMISSION_GRANTED) {
+            val tm = ctx.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            tm.acceptRingingCall()
+            return ok("call answered")
+        }
+        val svc = MaxAccessibilityService.instance
+        if (svc != null && (svc.clickText("Answer") || svc.clickText("Accept"))) return ok("call answered")
+        return bad("could not answer the call")
     }
 
     private fun flashlight(on: Boolean): ActionResult {

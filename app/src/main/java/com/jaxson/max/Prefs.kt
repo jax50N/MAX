@@ -26,8 +26,8 @@ class Prefs(context: Context) {
         set(v) { sp.edit().putString("countryCode", v.trim().filter { it.isDigit() }.ifEmpty { "91" }).apply() }
 
     var confirmSensitive: Boolean
-        get() = sp.getBoolean("confirm", true)
-        set(v) { sp.edit().putBoolean("confirm", v).apply() }
+        get() = sp.getBoolean("confirm2", false)
+        set(v) { sp.edit().putBoolean("confirm2", v).apply() }
 
     var persona: String
         get() = sp.getString("persona", null)?.takeIf { it.isNotBlank() } ?: Persona.DEFAULT_PERSONA

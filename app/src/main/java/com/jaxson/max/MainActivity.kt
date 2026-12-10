@@ -80,7 +80,7 @@ class MainActivity : Activity() {
         col.setBackgroundColor(Color.BLACK)
 
         col.addView(label("MAX", 38f, "#6CF0FF", true))
-        col.addView(label("your phone's personal AI. say \"Max\" and talk.", 14f, "#888888"))
+        col.addView(label("say \"Max\", feel the buzz, then talk.", 14f, "#888888"))
 
         status = label("", 14f, "#DDDDDD")
         status.setPadding(0, dp(16), 0, dp(8))
@@ -131,7 +131,7 @@ class MainActivity : Activity() {
         col.addView(personaEt)
 
         confirmSw = Switch(this)
-        confirmSw.text = "Ask me before calls and messages"
+        confirmSw.text = "Ask me before calls and messages (off = instant)"
         confirmSw.setTextColor(Color.WHITE)
         confirmSw.isChecked = prefs.confirmSensitive
         confirmSw.setPadding(0, dp(12), 0, dp(12))
@@ -176,6 +176,7 @@ class MainActivity : Activity() {
         perms.add(Manifest.permission.READ_CONTACTS)
         perms.add(Manifest.permission.CALL_PHONE)
         perms.add(Manifest.permission.SEND_SMS)
+        perms.add(Manifest.permission.ANSWER_PHONE_CALLS)
         if (Build.VERSION.SDK_INT >= 33) perms.add(Manifest.permission.POST_NOTIFICATIONS)
         requestPermissions(perms.toTypedArray(), 1)
     }
@@ -208,6 +209,7 @@ class MainActivity : Activity() {
         row(has(Manifest.permission.RECORD_AUDIO), "Microphone")
         row(has(Manifest.permission.READ_CONTACTS), "Contacts")
         row(has(Manifest.permission.CALL_PHONE), "Calls")
+        row(has(Manifest.permission.ANSWER_PHONE_CALLS), "End / answer calls")
         row(has(Manifest.permission.SEND_SMS), "SMS")
         row(Settings.canDrawOverlays(this), "Orb over apps")
         row(MaxAccessibilityService.instance != null, "Accessibility (screen control)")

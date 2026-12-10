@@ -12,6 +12,8 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.VibrationEffect
+import android.os.Vibrator
 import org.json.JSONObject
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
@@ -33,7 +35,6 @@ class MaxService : Service(), WakeListener.Callback {
             "no", "nope", "cancel", "stop", "don't", "dont", "never mind", "nevermind",
             "wait", "വേണ്ട", "नहीं", "nahi"
         )
-        private val GREET = listOf("Yeah?", "I'm here.", "Talk to me.", "Yo.", "Go on.", "Listening.")
         private val DONE = listOf("Done.", "Boom. Done.", "Sorted.", "All yours.")
     }
 
@@ -98,16 +99,21 @@ class MaxService : Service(), WakeListener.Callback {
 
     // ---------- WakeListener callbacks (main thread) ----------
 
-    override fun onWake(rest: String) {
-        orb.setMood(OrbView.Mood.LISTENING)
-        if (rest.isNotBlank()) {
-            handle(rest)
-        } else {
-            busy = true
-            speaker.speak(GREET.random()) {
-                busy = false
-                listenCommand()
-            }
+    override fun onWake() {
+        buzz()
+        orb.say("Listening...", 2500)
+        listenCommand()
+    }
+
+    override fun onStatus(msg: String) {
+        orb.say(msg, 5000)
+    }
+
+    private fun buzz() {
+        try {
+            val v = getSystemService(Vibrator::class.java)
+            v?.vibrate(VibrationEffect.createOneShot(35, VibrationEffect.DEFAULT_AMPLITUDE))
+        } catch (e: Exception) {
         }
     }
 
