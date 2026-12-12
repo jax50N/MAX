@@ -1,0 +1,9 @@
+node_modules/
+.expo/
+.expo-shared/
+android/.gradle/
+android/local.properties
+android/**/build/
+*.jks
+*.keystore
+work/

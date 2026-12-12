@@ -1,0 +1,17 @@
+{
+  "expo": {
+    "name": "MAX",
+    "slug": "max-voice-assistant",
+    "scheme": "maxassistant",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "plugins": [
+      ["expo-speech-recognition", {
+        "microphonePermission": "MAX uses your microphone only while you press the voice control.",
+        "speechRecognitionPermission": "MAX uses speech recognition to understand a request you choose to speak."
+      }]
+    ],
+    "ios": { "supportsTablet": false, "infoPlist": { "LSApplicationQueriesSchemes": ["spotify", "maps", "googlemaps", "youtube", "whatsapp"] } },
+    "android": { "package": "com.example.maxassistant", "permissions": ["android.permission.RECORD_AUDIO"] }
+  }
+}
