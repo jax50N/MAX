@@ -6,9 +6,9 @@ Voice-first Android app built with Expo and React Native. The Android native pro
 
 1. Install Node.js LTS, Java 17, and Android Studio with the Android SDK.
 2. From this folder run `npm ci`.
-3. Run `./build-android.ps1` in PowerShell, or open the `android` folder in Android Studio and build the `app` module.
+3. Run `./build-android.ps1` in PowerShell, or open the `android` folder in Android Studio and build the `app` module's `assembleRelease` task.
 
-The debug APK is written to `android/app/build/outputs/apk/debug/app-debug.apk` and can be installed directly on an Android phone. For a cloud build, push the extracted project to a GitHub repository; the included GitHub Actions workflow builds the APK and uploads it as the `MAX-android-debug-apk` artifact. Download the artifact from the workflow run page. A debug APK is suitable for installation/testing; store distribution requires your own release signing key.
+The standalone APK is written to `android/app/build/outputs/apk/release/app-release.apk` and can be installed directly on an Android phone. For a cloud build, push the extracted project to a GitHub repository; the included GitHub Actions workflow creates a temporary signing key, builds the standalone APK with its JavaScript bundle included, and uploads it as the `MAX-android-apk` artifact. Download the artifact from the workflow run page. This APK is suitable for installation/testing; store distribution requires your own release signing key. Since the workflow key is temporary, uninstall an earlier build before installing a later workflow build.
 
 ## What works in this first version
 
