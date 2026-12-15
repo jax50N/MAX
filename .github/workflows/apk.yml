@@ -1,0 +1,19 @@
+name: APK
+on:
+  push: { branches: [main, master] }
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+      - run: bash fetch-model.sh
+      - run: bash ./gradlew :app:testReleaseUnitTest :app:assembleRelease --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MAX-standalone-release-apk-${{ github.run_number }}
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
