@@ -12,42 +12,50 @@ class Brain {
 
     private fun tool(name: String, about: String, vararg fields: Pair<String, String>): JSONObject {
         val props = JSONObject()
-        fields.forEach { props.put(it.first, JSONObject().put("type", it.second)) }
-        return JSONObject().put("name", name).put("description", about).put("input_schema",
-            JSONObject().put("type", "object").put("properties", props)
+        fields.forEach { props.put(it.first, JSONObject().put("type", it.second.uppercase())) }
+        return JSONObject().put("name", name).put("description", about).put("parameters",
+            JSONObject().put("type", "OBJECT").put("properties", props)
                 .put("required", JSONArray(fields.map { it.first })))
     }
 
-    private val tools = JSONArray()
+    private val functions = JSONArray()
         .put(tool("call", "Phone a contact name or number", "who" to "string"))
         .put(tool("text", "Send an SMS", "who" to "string", "message" to "string"))
         .put(tool("alarm", "Set an alarm, 24-hour time", "hour" to "integer", "minute" to "integer"))
         .put(tool("open_app", "Open an installed app", "name" to "string"))
         .put(tool("torch", "Turn the flashlight on or off", "on" to "boolean"))
 
+    private fun parts(text: String) = JSONArray().put(JSONObject().put("text", text))
+
     @Synchronized
     fun think(key: String, heard: String): Reply {
-        val messages = JSONArray()
-        fun add(role: String, text: String) = messages.put(JSONObject().put("role", role).put("content", text))
-        history.forEach { add("user", it.first); add("assistant", it.second) }
+        val contents = JSONArray()
+        fun add(role: String, text: String) =
+            contents.put(JSONObject().put("role", role).put("parts", parts(text)))
+        history.forEach { add("user", it.first); add("model", it.second) }
         add("user", heard)
-        val body = JSONObject().put("model", "claude-haiku-5-5").put("max_tokens", 1000)
-            .put("system", "You are MAX, a voice assistant on an Android phone. Replies are spoken aloud: be brief, no formatting. Use one tool at a time.")
-            .put("tools", tools).put("messages", messages)
-        val c = URL("https://api.anthropic.com/v1/messages").openConnection() as HttpURLConnection
+        val body = JSONObject()
+            .put("systemInstruction", JSONObject().put("parts", parts(
+                "You are MAX, a voice assistant on an Android phone. Replies are spoken aloud: be brief, no formatting. Use one tool at a time.")))
+            .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", functions)))
+            .put("contents", contents)
+        val c = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
+            .openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true
         c.connectTimeout = 15000; c.readTimeout = 30000
-        c.setRequestProperty("x-api-key", key)
-        c.setRequestProperty("anthropic-version", "2023-06-01")
+        c.setRequestProperty("x-goog-api-key", key)
         c.setRequestProperty("content-type", "application/json")
         c.outputStream.use { it.write(body.toString().toByteArray()) }
-        val content = JSONObject(c.inputStream.bufferedReader().readText()).getJSONArray("content")
+        val out = JSONObject(c.inputStream.bufferedReader().readText())
+            .getJSONArray("candidates").getJSONObject(0)
+            .getJSONObject("content").getJSONArray("parts")
         var text = ""
-        for (i in 0 until content.length()) {
-            val b = content.getJSONObject(i)
-            if (b.getString("type") == "tool_use")
-                return Reply("", b.getString("name"), b.getJSONObject("input"))
-            if (b.getString("type") == "text") text += b.getString("text")
+        for (i in 0 until out.length()) {
+            val p = out.getJSONObject(i)
+            p.optJSONObject("functionCall")?.let {
+                return Reply("", it.getString("name"), it.optJSONObject("args") ?: JSONObject())
+            }
+            if (!p.optBoolean("thought")) text += p.optString("text")
         }
         if (text.isNotBlank()) history.add(heard to text)
         if (history.size > 6) history.removeAt(0)
