@@ -37,7 +37,7 @@ class MaxService : Service() {
         tts = TextToSpeech(this) {}
         tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
             override fun onStart(id: String?) {}
-            override fun onDone(id: String?) { main.post { if (id == "ask") listen() else sleep() } }
+            override fun onDone(id: String?) { main.post { if (id == "ask") listen() else if (id == "done") sleep() } }
             @Deprecated("Deprecated in Java")
             override fun onError(id: String?) { main.post { sleep() } }
         })
@@ -92,7 +92,8 @@ class MaxService : Service() {
                 override fun onEvent(t: Int, b: Bundle?) {}
             })
             it.startListening(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
-                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM))
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ml-IN"))
         }
     }
 
@@ -100,18 +101,19 @@ class MaxService : Service() {
         // Calls and texts only happen after a clear spoken yes
         actions.pending?.let { act ->
             actions.pending = null
-            val yes = heard.lowercase().trim() in listOf("yes", "yeah", "yes please", "confirm", "do it")
+            val yes = heard.lowercase().trim() in listOf("yes", "yeah", "confirm", "യെസ്", "അതെ", "ശരി")
             say(if (yes) runCatching(act).getOrElse { "That failed" } else "Cancelled")
             return
         }
                 val key = BuildConfig.GEMINI_KEY("max", MODE_PRIVATE).getString("key", "") ?: ""
+                tts.speak("Hmm", TextToSpeech.QUEUE_FLUSH, null, "filler")
         thread {
             val result = runCatching { brain.think(key, heard) }
             main.post {
                 if (!alive) return@post
                 val reply = result.getOrNull()
                 if (reply == null) say("I couldn't reach my brain. Check the internet and API key.")
-                else if (reply.tool == null) say(reply.text)
+                else if (reply.tool == null) say(reply.text, ask = true)
                 else {
                     val out = runCatching { actions.run(reply.tool, reply.input) }.getOrElse { "That failed" }
                     say(out, ask = actions.pending != null)
@@ -121,6 +123,8 @@ class MaxService : Service() {
     }
 
     private fun say(text: String, ask: Boolean = false) {
+        tts.language = java.util.Locale.forLanguageTag(if (text.any { it in '\u0D00'..'\u0D7F' }) "ml-IN" else "en-IN")
+        tts.setSpeechRate(1.15f)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, if (ask) "ask" else "done")
     }
 
