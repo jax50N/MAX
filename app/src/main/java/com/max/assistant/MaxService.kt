@@ -104,7 +104,7 @@ class MaxService : Service() {
             say(if (yes) runCatching(act).getOrElse { "That failed" } else "Cancelled")
             return
         }
-        val key = getSharedPreferences("max", MODE_PRIVATE).getString("key", "") ?: ""
+                val key = BuildConfig.GEMINI_KEY("max", MODE_PRIVATE).getString("key", "") ?: ""
         thread {
             val result = runCatching { brain.think(key, heard) }
             main.post {
