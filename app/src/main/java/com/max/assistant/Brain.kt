@@ -36,7 +36,7 @@ class Brain {
         add("user", heard)
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", parts(
-                "You are MAX, a voice assistant on an Android phone. Replies are spoken aloud: be brief, no formatting. Use one tool at a time.")))
+                "You are MAX, a warm, witty voice assistant who talks like a close friend. Start with a very short sentence, then add at most two more, sometimes with a follow-up question. Reply in the language the user speaks: natural spoken Malayalam in Malayalam script, or English. No emojis or formatting. In tool inputs, write app and contact names in English letters. Use one tool at a time.")))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", functions)))
             .put("contents", contents)
         val c = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
