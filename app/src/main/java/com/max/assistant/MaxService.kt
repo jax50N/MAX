@@ -105,8 +105,10 @@ class MaxService : Service() {
             say(if (yes) runCatching(act).getOrElse { "That failed" } else "Cancelled")
             return
         }
-                val key = BuildConfig.GEMINI_KEY("max", MODE_PRIVATE).getString("key", "") ?: ""
-                tts.speak("Hmm", TextToSpeech.QUEUE_FLUSH, null, "filler")
+        val key = BuildConfig.GEMINI_KEY.ifBlank {
+            getSharedPreferences("max", MODE_PRIVATE).getString("key", "") ?: ""
+        }
+        tts.speak("Hmm", TextToSpeech.QUEUE_FLUSH, null, "filler")
         thread {
             val result = runCatching { brain.think(key, heard) }
             main.post {

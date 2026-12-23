@@ -15,7 +15,7 @@ class MainActivity : Activity() {
         val prefs = getSharedPreferences("max", MODE_PRIVATE)
         val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 160, 48, 48) }
         val key = EditText(this).apply {
-            hint = "Anthropic API key"
+            hint = "Gemini API key"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setText(prefs.getString("key", ""))
         }
