@@ -23,12 +23,18 @@ class Brain {
         .put(tool("text", "Send an SMS", "who" to "string", "message" to "string"))
         .put(tool("alarm", "Set an alarm, 24-hour time", "hour" to "integer", "minute" to "integer"))
         .put(tool("open_app", "Open an installed app", "name" to "string"))
+        .put(tool("remember", "Save a lasting fact or reminder about the user", "fact" to "string"))
+        .put(tool("forget", "Erase all saved memory"))
+        .put(tool("reply", "Reply to the latest incoming message notification", "message" to "string"))
+        .put(tool("tap", "Tap a button or item on screen by its visible label", "label" to "string"))
+        .put(tool("swipe", "Swipe the screen: up, down, left or right", "direction" to "string"))
+        .put(tool("navigate", "Press back or home", "to" to "string"))
         .put(tool("torch", "Turn the flashlight on or off", "on" to "boolean"))
 
     private fun parts(text: String) = JSONArray().put(JSONObject().put("text", text))
 
     @Synchronized
-    fun think(key: String, heard: String): Reply {
+    fun think(key: String, heard: String, memory: String): Reply {
         val contents = JSONArray()
         fun add(role: String, text: String) =
             contents.put(JSONObject().put("role", role).put("parts", parts(text)))
@@ -36,7 +42,7 @@ class Brain {
         add("user", heard)
         val body = JSONObject()
             .put("systemInstruction", JSONObject().put("parts", parts(
-                "You are MAX, a warm, witty voice assistant who talks like a close friend. Start with a very short sentence, then add at most two more, sometimes with a follow-up question. Reply in the language the user speaks: natural spoken Malayalam in Malayalam script, or English. No emojis or formatting. In tool inputs, write app and contact names in English letters. Use one tool at a time.")))
+                "You are MAX, a warm, witty voice assistant who talks like a close friend. Start with a very short sentence, then add at most two more, sometimes with a follow-up question. Reply in the language the user speaks: natural spoken Malayalam in Malayalam script, or English. No emojis or formatting. In tool inputs, write app and contact names in English letters. Use one tool at a time. Use remember when the user tells you something worth keeping. Things you remember:\n$memory")))
             .put("tools", JSONArray().put(JSONObject().put("functionDeclarations", functions)))
             .put("contents", contents)
         val c = URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent")
