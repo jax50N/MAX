@@ -1,11 +1,15 @@
 package com.max.assistant
 
 import android.app.*
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.os.*
 import android.speech.*
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
+import java.util.Calendar
 import org.json.JSONObject
 import org.vosk.Model
 import org.vosk.Recognizer
@@ -27,9 +31,45 @@ class MaxService : Service() {
 
     override fun onBind(i: Intent?): IBinder? = null
 
+    companion object {
+        var me: MaxService? = null
+        var state = "OFFLINE"
+    }
+
+    // Speaks on its own, only when not already in a conversation
+    fun announce(text: String): Boolean {
+        if (busy || model == null) return false
+        busy = true; stopWake(); say(text)
+        return true
+    }
+
+    private var warned = false
+    private val events = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.action == Intent.ACTION_BATTERY_CHANGED) {
+                val level = i.getIntExtra("level", 100) * 100 / i.getIntExtra("scale", 100)
+                if (level > 20 || i.getIntExtra("plugged", 0) != 0) warned = false
+                else if (!warned) warned = announce("Battery is at $level percent. Please charge me.")
+            } else briefing()
+        }
+    }
+
+    private fun briefing() {
+        val p = getSharedPreferences("max", MODE_PRIVATE)
+        val now = Calendar.getInstance()
+        val late = now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE) - p.getInt("brief", -999)
+        val day = now.get(Calendar.DAY_OF_YEAR)
+        if (p.getInt("brief", -1) < 0 || late !in 0..60 || p.getInt("briefed", 0) == day || busy || model == null) return
+        p.edit().putInt("briefed", day).apply()
+        busy = true; stopWake()
+        handle("Give me my short morning briefing. Today is ${java.util.Date()}. Include any reminders you remember.")
+    }
+
     override fun onCreate() {
         super.onCreate()
         actions = Actions(this)
+        me = this; state = "STARTING"
+        registerReceiver(events, IntentFilter(Intent.ACTION_TIME_TICK).apply { addAction(Intent.ACTION_BATTERY_CHANGED) })
         getSystemService(NotificationManager::class.java)
             .createNotificationChannel(NotificationChannel("max", "MAX", NotificationManager.IMPORTANCE_LOW))
         startForeground(1, Notification.Builder(this, "max").setContentTitle("MAX is listening")
@@ -55,7 +95,7 @@ class MaxService : Service() {
     // Wait for the wake word, fully offline
     private fun sleep() {
         if (!alive) return
-        busy = false
+        busy = false; state = "SAY HEY MAX"
         val m = model ?: return
         stopWake()
         wake = SpeechService(Recognizer(m, 16000f, "[\"hey max\", \"[unk]\"]"), 16000f).also {
@@ -75,6 +115,7 @@ class MaxService : Service() {
 
     private fun listen() {
         if (!alive) return
+        state = "LISTENING"
         ear?.destroy()
         ear = SpeechRecognizer.createSpeechRecognizer(this).also {
             it.setRecognitionListener(object : RecognitionListener {
@@ -108,9 +149,10 @@ class MaxService : Service() {
         val key = BuildConfig.GEMINI_KEY.ifBlank {
             getSharedPreferences("max", MODE_PRIVATE).getString("key", "") ?: ""
         }
+        state = "THINKING"
         tts.speak("Hmm", TextToSpeech.QUEUE_FLUSH, null, "filler")
         thread {
-            val result = runCatching { brain.think(key, heard) }
+            val result = runCatching { brain.think(key, heard, getSharedPreferences("max", MODE_PRIVATE).getString("memory", "") ?: "") }
             main.post {
                 if (!alive) return@post
                 val reply = result.getOrNull()
@@ -126,12 +168,13 @@ class MaxService : Service() {
 
     private fun say(text: String, ask: Boolean = false) {
         tts.language = java.util.Locale.forLanguageTag(if (text.any { it in '\u0D00'..'\u0D7F' }) "ml-IN" else "en-IN")
+        state = "SPEAKING"
         tts.setSpeechRate(1.15f)
         tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, if (ask) "ask" else "done")
     }
 
     override fun onDestroy() {
-        alive = false; stopWake(); ear?.destroy(); tts.shutdown()
+        alive = false; me = null; state = "OFFLINE"; unregisterReceiver(events); stopWake(); ear?.destroy(); tts.shutdown()
         super.onDestroy()
     }
 }
