@@ -43,6 +43,33 @@ class Actions(private val ctx: Context) {
             cam.setTorchMode(id, a.getBoolean("on"))
             "Done"
         }
+        "remember" -> {
+            val p = ctx.getSharedPreferences("max", Context.MODE_PRIVATE)
+            p.edit().putString("memory", (p.getString("memory", "") + "\n" + a.getString("fact")).takeLast(3000)).apply()
+            "Okay, I'll remember that"
+        }
+        "forget" -> {
+            pending = { ctx.getSharedPreferences("max", Context.MODE_PRIVATE).edit().remove("memory").apply(); "Memory erased" }
+            "Erase everything I remember? Say yes to confirm."
+        }
+        "reply" -> Notes.reply?.let { send ->
+            val msg = a.getString("message")
+            pending = { send(msg); "Reply sent" }
+            "Reply to ${Notes.from}: $msg. Say yes to confirm."
+        } ?: "There is no message to reply to"
+        "tap" -> Hands.me?.let { h ->
+            val label = a.getString("label")
+            val node = h.find(label) ?: return "I can't see $label"
+            val seen = "$label ${node.text} ${node.contentDescription}"
+            if (Regex("send|pay|delete|buy|order|confirm|remove|call|post|transfer|install", RegexOption.IGNORE_CASE).containsMatchIn(seen)) {
+                pending = { if (h.click(node)) "Done" else "I couldn't tap it" }
+                "Tap $label? Say yes to confirm."
+            } else if (h.click(node)) "Done" else "I couldn't tap it"
+        } ?: "Turn on phone control for MAX first"
+        "swipe" -> Hands.me?.let { it.swipe(a.getString("direction")); "Done" } ?: "Turn on phone control for MAX first"
+        "navigate" -> Hands.me?.let {
+            it.performGlobalAction(if (a.getString("to").contains("home", true)) 2 else 1); "Done"
+        } ?: "Turn on phone control for MAX first"
         else -> "I can't do that yet"
     }
 
