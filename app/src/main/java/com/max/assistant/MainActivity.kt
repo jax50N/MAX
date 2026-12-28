@@ -13,7 +13,9 @@ class MainActivity : Activity() {
     override fun onCreate(s: Bundle?) {
         super.onCreate(s)
         val prefs = getSharedPreferences("max", MODE_PRIVATE)
-        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 160, 48, 48) }
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(48, 96, 48, 48); setBackgroundColor(0xFF05080F.toInt()) }
+        val hud = Hud(this)
+        box.addView(hud, LinearLayout.LayoutParams(-1, (resources.displayMetrics.heightPixels * 0.4).toInt()))
         val key = EditText(this).apply {
             hint = "Gemini API key"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
@@ -33,9 +35,16 @@ class MainActivity : Activity() {
             if (checkSelfPermission(RECORD_AUDIO) != 0) Toast.makeText(this, "Grant permissions first", Toast.LENGTH_LONG).show()
             else startForegroundService(Intent(this, MaxService::class.java).setAction(action))
         }
-        button("3. Start MAX") { start("start") }
-        button("Talk now") { start("talk") }
+        button("3. Allow reading notifications") { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        button("4. Allow phone control") { startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
+        button("Set morning briefing time") {
+            android.app.TimePickerDialog(this, { _, h, m ->
+                prefs.edit().putInt("brief", h * 60 + m).remove("briefed").apply()
+            }, 7, 0, false).show()
+        }
+        button("5. Start MAX") { start("start") }
+        hud.setOnClickListener { start("talk") }
         button("Stop MAX") { stopService(Intent(this, MaxService::class.java)) }
-        setContentView(box)
+        setContentView(ScrollView(this).apply { addView(box); setBackgroundColor(0xFF05080F.toInt()) })
     }
 }
